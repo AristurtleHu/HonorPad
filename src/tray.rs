@@ -2,7 +2,7 @@
 //!
 //! tray-icon 的 Windows 实现依赖创建线程上的消息循环，所以整个托盘跑在独立线程里。
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::OnceLock;
 use std::thread;
 use std::time::Duration;
@@ -10,29 +10,54 @@ use std::time::Duration;
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
+use crate::i18n::{tr, Lang};
+
 static SHOW_REQUESTED: AtomicBool = AtomicBool::new(false);
 static EXIT_REQUESTED: AtomicBool = AtomicBool::new(false);
 static CTX: OnceLock<eframe::egui::Context> = OnceLock::new();
+/// 0 = 中文，1 = English。托盘线程轮询它来刷新菜单文字（muda 的菜单项是 Rc，非 Send）。
+static LANG_CODE: AtomicU8 = AtomicU8::new(0);
 
 const ID_OPEN: &str = "open";
 const ID_REAPPLY: &str = "reapply";
 const ID_AUTOSTART: &str = "autostart";
 const ID_QUIT: &str = "quit";
 
+fn code_of(lang: Lang) -> u8 {
+    match lang {
+        Lang::Zh => 0,
+        Lang::En => 1,
+    }
+}
+
+fn lang_of(code: u8) -> Lang {
+    if code == 0 {
+        Lang::Zh
+    } else {
+        Lang::En
+    }
+}
+
+/// 主窗口切换语言时更新标记，托盘线程下一轮循环会刷新菜单文字。
+pub fn set_language(lang: Lang) {
+    LANG_CODE.store(code_of(lang), Ordering::SeqCst);
+}
+
 /// 在托盘线程里创建图标并开始泵消息。重复调用无效。
-pub fn spawn(ctx: eframe::egui::Context) {
+pub fn spawn(ctx: eframe::egui::Context, lang: Lang) {
     let _ = CTX.set(ctx);
-    thread::spawn(|| {
-        let open = MenuItem::with_id(ID_OPEN, "打开 HonorPad", true, None);
-        let reapply = MenuItem::with_id(ID_REAPPLY, "重新下发全部设置", true, None);
+    LANG_CODE.store(code_of(lang), Ordering::SeqCst);
+    thread::spawn(move || {
+        let open = MenuItem::with_id(ID_OPEN, tr(lang, "打开 HonorPad", "Open HonorPad"), true, None);
+        let reapply = MenuItem::with_id(ID_REAPPLY, tr(lang, "重新下发全部设置", "Reapply all settings"), true, None);
         let autostart = CheckMenuItem::with_id(
             ID_AUTOSTART,
-            "开机自启",
+            tr(lang, "开机自启", "Start with Windows"),
             true,
             crate::settings::autostart_is_enabled(),
             None,
         );
-        let quit = MenuItem::with_id(ID_QUIT, "退出", true, None);
+        let quit = MenuItem::with_id(ID_QUIT, tr(lang, "退出", "Quit"), true, None);
         let menu = Menu::new();
         let _ = menu.append_items(&[
             &open,
@@ -45,21 +70,36 @@ pub fn spawn(ctx: eframe::egui::Context) {
 
         let icon = Icon::from_rgba(crate::icon::render_rgba(), 64, 64).ok();
         let mut builder = TrayIconBuilder::new()
-            .with_tooltip("HonorPad — 触控板设置")
+            .with_tooltip(match lang {
+                Lang::Zh => "HonorPad — 触控板设置",
+                Lang::En => "HonorPad — Touchpad settings",
+            })
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false);
         if let Some(icon) = icon {
             builder = builder.with_icon(icon);
         }
-        let _tray = builder.build();
         // 还要持有 tray 对象，否则图标会被移除。
-        let tray = _tray;
-        if tray.is_err() {
+        let Ok(tray) = builder.build() else {
             // 没有托盘也能照常运行主窗口。
             return;
-        }
+        };
+        let mut shown_code = code_of(lang);
 
         loop {
+            let wanted = LANG_CODE.load(Ordering::SeqCst);
+            if wanted != shown_code {
+                shown_code = wanted;
+                let l = lang_of(wanted);
+                open.set_text(tr(l, "打开 HonorPad", "Open HonorPad"));
+                reapply.set_text(tr(l, "重新下发全部设置", "Reapply all settings"));
+                autostart.set_text(tr(l, "开机自启", "Start with Windows"));
+                quit.set_text(tr(l, "退出", "Quit"));
+                let _ = tray.set_tooltip(Some(match l {
+                    Lang::Zh => "HonorPad — 触控板设置",
+                    Lang::En => "HonorPad — Touchpad settings",
+                }));
+            }
             while let Ok(event) = MenuEvent::receiver().try_recv() {
                 match event.id.0.as_str() {
                     ID_OPEN => request_show(),

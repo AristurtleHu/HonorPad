@@ -87,53 +87,62 @@ fn debounced(gesture: Gesture) -> bool {
     })
 }
 
-/// 执行一个手势对应的系统动作。返回动作说明（用于日志/调试），None 表示无需动作。
-pub fn perform(gesture: Gesture) -> Option<&'static str> {
+/// 执行一个手势对应的系统动作。返回按语言本地化的动作说明（用于界面提示），None 表示无需动作。
+pub fn perform(gesture: Gesture, lang: crate::i18n::Lang) -> Option<&'static str> {
+    use crate::i18n::tr;
     if debounced(gesture) {
         return None;
     }
     match gesture {
         Gesture::Brightness(up) => {
             step_brightness(up);
-            Some(if up { "亮度 +" } else { "亮度 -" })
+            Some(if up {
+                tr(lang, "亮度 +", "Brightness +")
+            } else {
+                tr(lang, "亮度 -", "Brightness -")
+            })
         }
         Gesture::Volume(up) => {
             tap(if up { VK_VOLUME_UP } else { VK_VOLUME_DOWN });
-            Some(if up { "音量 +" } else { "音量 -" })
+            Some(if up {
+                tr(lang, "音量 +", "Volume +")
+            } else {
+                tr(lang, "音量 -", "Volume -")
+            })
         }
         Gesture::SwitchWindow => {
             combo(&[VK_MENU as u8], VK_TAB);
-            Some("切换窗口")
+            Some(tr(lang, "切换窗口", "Switch window"))
         }
         Gesture::Screenshot => {
             let _ = take_screenshot();
-            Some("截图")
+            Some(tr(lang, "截图", "Screenshot"))
         }
         Gesture::ScreenRecord => {
             combo(&[VK_LWIN as u8, VK_MENU as u8], VK_R);
-            Some("录屏")
+            Some(tr(lang, "录屏", "Screen recording"))
         }
         Gesture::MinimizeWindow => {
             let hwnd = unsafe { GetForegroundWindow() };
             if !hwnd.is_null() {
                 unsafe { ShowWindow(hwnd, SW_MINIMIZE) };
             }
-            Some("最小化窗口")
+            Some(tr(lang, "最小化窗口", "Minimize window"))
         }
         Gesture::CloseWindow => {
             let hwnd = unsafe { GetForegroundWindow() };
             if !hwnd.is_null() {
                 unsafe { PostMessageW(hwnd, WM_CLOSE, 0, 0) };
             }
-            Some("关闭窗口")
+            Some(tr(lang, "关闭窗口", "Close window"))
         }
         Gesture::ControlCenter => {
             combo(&[VK_LWIN as u8], VK_A);
-            Some("控制中心")
+            Some(tr(lang, "控制中心", "Control Center"))
         }
         Gesture::ThreeFingerLightTouch => {
             combo(&[VK_LWIN as u8], VK_S);
-            Some("搜索")
+            Some(tr(lang, "搜索", "Search"))
         }
         Gesture::HeavyPress | Gesture::ThreeFingerDrag | Gesture::DoublePress => None,
     }

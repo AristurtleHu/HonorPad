@@ -75,48 +75,6 @@ impl Setting {
         }
     }
 
-    pub fn title(self) -> &'static str {
-        match self {
-            Setting::Sensitivity => "按压灵敏度",
-            Setting::Vibration => "震动强度",
-            Setting::PressText => "文本按压动作",
-            Setting::PressPicture => "图片按压动作",
-            Setting::ThreeFingerDrag => "三指拖动",
-            Setting::MouseLikeMode => "类鼠标模式",
-            Setting::EdgeBrightness => "左边沿滑动调节亮度",
-            Setting::EdgeVolume => "右边沿滑动调节音量",
-            Setting::EdgeControlCenter => "右边沿打开控制中心",
-            Setting::EdgeCloseOrMinimize => "顶角最小化/关闭窗口",
-            Setting::KnuckleScreenshot => "指关节轻敲截图",
-            Setting::KnuckleScreenRecord => "指关节轻敲录屏",
-        }
-    }
-
-    pub fn hint(self) -> &'static str {
-        match self {
-            Setting::Sensitivity => "低 = 需要更用力按下，高 = 轻按即可触发。",
-            Setting::Vibration => "按压反馈的震动强度。",
-            Setting::PressText => "用力按压文本时执行预览等动作。",
-            Setting::PressPicture => "用力按压图片时执行预览等动作。",
-            Setting::ThreeFingerDrag => "三指拖动窗口或选中项。",
-            Setting::MouseLikeMode => "固件提供的另一种指针响应模式。",
-            Setting::EdgeBrightness => "单指沿触控板左边缘上下滑动，调节屏幕亮度。",
-            Setting::EdgeVolume => "单指沿触控板右边缘上下滑动，调节音量。",
-            Setting::EdgeControlCenter => "触控板边缘手势呼出控制中心。",
-            Setting::EdgeCloseOrMinimize => "点击触控板左上角最小化窗口，右上角关闭窗口。",
-            Setting::KnuckleScreenshot => "单指关节轻敲两下，保存截图到「图片\\屏幕截图」并复制到剪贴板。",
-            Setting::KnuckleScreenRecord => "双指关节轻敲两下，开始/结束录屏。",
-        }
-    }
-
-    pub fn labels(self) -> &'static [&'static str] {
-        match self {
-            Setting::Sensitivity => &["低", "高"],
-            Setting::Vibration => &["弱", "中", "强"],
-            _ => &["关", "开"],
-        }
-    }
-
     /// 未在 PC 管家里改过时的推荐默认值。
     pub fn default_value(self) -> u8 {
         match self {
@@ -133,11 +91,6 @@ impl Setting {
             Setting::KnuckleScreenshot => 1,
             Setting::KnuckleScreenRecord => 0,
         }
-    }
-
-    pub fn label(self, value: u8) -> &'static str {
-        let labels = self.labels();
-        labels.get(value as usize).copied().unwrap_or("?")
     }
 }
 
@@ -247,8 +200,7 @@ mod tests {
         for setting in Setting::ALL {
             assert!(seen.insert(setting.command()), "{setting:?} duplicate command");
             assert!(setting.default_value() <= setting.max());
-            assert!(!setting.labels().is_empty());
-            assert_eq!(setting.labels().len(), setting.max() as usize + 1);
+            assert_eq!(crate::i18n::setting_labels(crate::i18n::Lang::Zh, setting).len(), setting.max() as usize + 1);
         }
     }
 

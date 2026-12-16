@@ -6,6 +6,7 @@ mod actions;
 mod app;
 mod events;
 mod hid;
+mod i18n;
 mod icon;
 mod protocol;
 mod settings;
@@ -26,9 +27,11 @@ fn main() -> eframe::Result {
         height: 64,
     };
 
+    let lang = i18n::resolve(settings::Settings::load().language.as_deref());
+    let title = i18n::tr(lang, "HonorPad — 触控板设置", "HonorPad — Touchpad settings");
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("HonorPad — 触控板设置")
+            .with_title(title)
             .with_inner_size([720.0, 860.0])
             .with_min_inner_size([560.0, 620.0])
             .with_icon(icon_data),
@@ -38,10 +41,10 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "HonorPad",
         options,
-        Box::new(|cc| {
+        Box::new(move |cc| {
             setup_fonts(&cc.egui_ctx);
             setup_style(&cc.egui_ctx);
-            tray::spawn(cc.egui_ctx.clone());
+            tray::spawn(cc.egui_ctx.clone(), lang);
             Ok(Box::new(app::HonorPadApp::new(&cc.egui_ctx)))
         }),
     )

@@ -7,6 +7,7 @@ use eframe::egui::{self, Color32, CornerRadius, Frame, Margin, RichText, Stroke,
 
 use crate::events::{self, SystemEvent};
 use crate::hid;
+use crate::i18n::{self, tr, Lang};
 use crate::protocol::{Gesture, Setting};
 use crate::settings::Settings;
 
@@ -17,15 +18,14 @@ enum Cmd {
 
 pub struct HonorPadApp {
     settings: Settings,
+    lang: Lang,
     present: bool,
     gestures: Receiver<Gesture>,
     commands: Sender<Cmd>,
-    last_action: Option<String>,
+    last_action: Option<&'static str>,
     last_action_at: Option<Instant>,
     toast: Option<(String, bool, Instant)>,
     autostart: bool,
-    /// 读取器最近一次心跳（用于判断读取线程是否还活着）。
-    reader_heartbeat: Option<Instant>,
     hide_hint_shown: bool,
 }
 
@@ -41,10 +41,12 @@ impl HonorPadApp {
         events::spawn_listener(event_tx);
 
         let settings = Settings::load();
+        let lang = i18n::resolve(settings.language.as_deref());
         let autostart = crate::settings::autostart_is_enabled();
         let present = hid::touchpad_present();
         Self {
             settings,
+            lang,
             present,
             gestures: gesture_rx,
             commands: cmd_tx,
@@ -52,7 +54,6 @@ impl HonorPadApp {
             last_action_at: None,
             toast: None,
             autostart,
-            reader_heartbeat: None,
             hide_hint_shown: false,
         }
     }
@@ -62,8 +63,10 @@ impl HonorPadApp {
         self.settings.set(setting, value);
         self.settings.save();
         let _ = self.commands.send(Cmd::Set(setting, value));
+        let title = i18n::setting_title(self.lang, setting);
+        let label = i18n::setting_labels(self.lang, setting)[value as usize];
         self.toast = Some((
-            format!("已应用：{} — {}", setting.title(), setting.label(value)),
+            format!("{}: {title} — {label}", tr(self.lang, "已应用", "Applied")),
             true,
             Instant::now(),
         ));
@@ -71,7 +74,11 @@ impl HonorPadApp {
 
     fn reapply(&mut self) {
         let _ = self.commands.send(Cmd::Reapply);
-        self.toast = Some(("已把保存的设置重新下发到触控板".into(), true, Instant::now()));
+        self.toast = Some((
+            tr(self.lang, "已把保存的设置重新下发到触控板", "Saved settings were reapplied to the touchpad").into(),
+            true,
+            Instant::now(),
+        ));
     }
 
     fn set_autostart(&mut self, on: bool) {
@@ -83,20 +90,41 @@ impl HonorPadApp {
         if ok {
             self.autostart = on;
             self.toast = Some((
-                if on { "已开启开机自启".into() } else { "已关闭开机自启".into() },
+                tr(
+                    self.lang,
+                    if on { "已开启开机自启" } else { "已关闭开机自启" },
+                    if on { "Start with Windows enabled" } else { "Start with Windows disabled" },
+                )
+                .into(),
                 true,
                 Instant::now(),
             ));
         } else {
-            self.toast = Some(("写入开机自启注册表失败".into(), false, Instant::now()));
+            self.toast = Some((
+                tr(self.lang, "写入开机自启注册表失败", "Failed to update the Start with Windows registry entry").into(),
+                false,
+                Instant::now(),
+            ));
         }
+    }
+
+    fn set_language(&mut self, ctx: &egui::Context, lang: Lang) {
+        if self.lang == lang {
+            return;
+        }
+        self.lang = lang;
+        self.settings.language = Some(lang.code().to_string());
+        self.settings.save();
+        crate::tray::set_language(lang);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(
+            tr(lang, "HonorPad — 触控板设置", "HonorPad — Touchpad settings").to_string(),
+        ));
     }
 
     fn drain_background(&mut self) {
         while let Ok(gesture) = self.gestures.try_recv() {
-            self.reader_heartbeat = Some(Instant::now());
-            if let Some(text) = crate::actions::perform(gesture) {
-                self.last_action = Some(text.to_string());
+            if let Some(text) = crate::actions::perform(gesture, self.lang) {
+                self.last_action = Some(text);
                 self.last_action_at = Some(Instant::now());
             }
         }
@@ -166,11 +194,10 @@ impl eframe::App for HonorPadApp {
         if ctx.input(|i| i.viewport().close_requested()) && !crate::tray::exit_requested() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
-            if !self.hide_hint_shown {
-                self.hide_hint_shown = true;
-            }
+            self.hide_hint_shown = true;
         }
 
+        let lang = self.lang;
         egui::CentralPanel::default()
             .frame(Frame::NONE.fill(Color32::from_rgb(18, 18, 24)))
             .show(ctx, |ui| {
@@ -181,9 +208,13 @@ impl eframe::App for HonorPadApp {
                         ui.vertical(|ui| {
                             ui.label(RichText::new("HonorPad").size(24.0).strong().color(Color32::WHITE));
                             ui.label(
-                                RichText::new("HONOR MagicBook Art 14 触控板设置 · 无需 PC 管家")
-                                    .size(12.5)
-                                    .color(Color32::from_gray(150)),
+                                RichText::new(tr(
+                                    lang,
+                                    "HONOR MagicBook Art 14 触控板设置 · 无需 PC 管家",
+                                    "Touchpad settings for HONOR MagicBook Art 14 · no PC Manager required",
+                                ))
+                                .size(12.5)
+                                .color(Color32::from_gray(150)),
                             );
                         });
                     });
@@ -192,9 +223,21 @@ impl eframe::App for HonorPadApp {
                     ui.horizontal(|ui| {
                         ui.add_space(18.0);
                         let (dot, text, color) = if self.present {
-                            ("●", "已连接：HONOR 触控板（35CC:0104）", Color32::from_rgb(110, 220, 140))
+                            (
+                                "●",
+                                tr(lang, "已连接：HONOR 触控板（35CC:0104）", "Connected: HONOR touchpad (35CC:0104)"),
+                                Color32::from_rgb(110, 220, 140),
+                            )
                         } else {
-                            ("○", "未检测到 HONOR 触控板（35CC:0104 / 27C6:0F9A）", Color32::from_rgb(240, 170, 90))
+                            (
+                                "○",
+                                tr(
+                                    lang,
+                                    "未检测到 HONOR 触控板（35CC:0104 / 27C6:0F9A）",
+                                    "No HONOR touchpad found (35CC:0104 / 27C6:0F9A)",
+                                ),
+                                Color32::from_rgb(240, 170, 90),
+                            )
                         };
                         ui.label(RichText::new(dot).color(color).size(11.0));
                         ui.label(RichText::new(text).color(color).size(12.5));
@@ -205,13 +248,22 @@ impl eframe::App for HonorPadApp {
                     {
                         let settings = &self.settings;
                         let present = self.present;
-                        card(ui, "触控板设置", "所有值写入触控板固件，无需安装任何软件。", |ui| {
-                            for setting in Setting::ALL {
-                                if let Some(value) = setting_row(ui, settings, setting, present) {
-                                    pending = Some((setting, value));
+                        card(
+                            ui,
+                            tr(lang, "触控板设置", "Touchpad settings"),
+                            tr(
+                                lang,
+                                "所有值写入触控板固件，无需安装任何软件。",
+                                "Every value is written straight to the touchpad firmware — no software needed.",
+                            ),
+                            |ui| {
+                                for setting in Setting::ALL {
+                                    if let Some(value) = setting_row(ui, settings, setting, present, lang) {
+                                        pending = Some((setting, value));
+                                    }
                                 }
-                            }
-                        });
+                            },
+                        );
                     }
                     if let Some((setting, value)) = pending {
                         self.set_setting(setting, value);
@@ -219,44 +271,84 @@ impl eframe::App for HonorPadApp {
 
                     ui.add_space(8.0);
 
-                    card(ui, "边缘与特殊手势", "开启对应开关后，用触控板上的手势触发：", |ui| {
-                        pad_diagram(ui);
-                        ui.add_space(8.0);
-                        for (name, desc) in [
-                            ("左边沿上下滑动", "调节屏幕亮度（单指沿左边缘滑）"),
-                            ("右边沿上下滑动", "调节音量（单指沿右边缘滑）"),
-                            ("单指关节轻敲两下", "全屏截图，存到「图片\\屏幕截图」并复制到剪贴板"),
-                            ("双指关节轻敲两下", "开始/结束录屏（Win+Alt+R）"),
-                            ("左上角 / 右上角点击", "最小化窗口 / 关闭窗口"),
-                            ("三指左右滑动", "切换窗口"),
-                        ] {
-                            ui.horizontal(|ui| {
-                                ui.add_space(4.0);
-                                ui.label(RichText::new("•").color(Color32::from_rgb(120, 140, 255)));
-                                ui.label(RichText::new(name).color(Color32::from_gray(225)).size(13.0));
-                                ui.label(RichText::new("—").color(Color32::from_gray(90)));
-                                ui.label(RichText::new(desc).color(Color32::from_gray(150)).size(12.0));
-                            });
-                            ui.add_space(2.0);
-                        }
-                    });
+                    card(
+                        ui,
+                        tr(lang, "边缘与特殊手势", "Edge & special gestures"),
+                        tr(
+                            lang,
+                            "开启对应开关后，用触控板上的手势触发：",
+                            "Turn the matching switch on, then use the gesture on the touchpad:",
+                        ),
+                        |ui| {
+                            pad_diagram(ui, lang);
+                            ui.add_space(8.0);
+                            let rows: [(&str, &str); 6] = [
+                                (
+                                    tr(lang, "左边沿上下滑动", "Left-edge slide"),
+                                    tr(lang, "调节屏幕亮度（单指沿左边缘滑）", "Screen brightness (one finger along the left edge)"),
+                                ),
+                                (
+                                    tr(lang, "右边沿上下滑动", "Right-edge slide"),
+                                    tr(lang, "调节音量（单指沿右边缘滑）", "Volume (one finger along the right edge)"),
+                                ),
+                                (
+                                    tr(lang, "单指关节轻敲两下", "One-knuckle double knock"),
+                                    tr(lang, "全屏截图，存到「图片\\屏幕截图」并复制到剪贴板", "Screenshot to Pictures\\Screenshots and the clipboard"),
+                                ),
+                                (
+                                    tr(lang, "双指关节轻敲两下", "Two-knuckle double knock"),
+                                    tr(lang, "开始/结束录屏（Win+Alt+R）", "Start or stop screen recording (Win+Alt+R)"),
+                                ),
+                                (
+                                    tr(lang, "左上角 / 右上角点击", "Top-left / top-right tap"),
+                                    tr(lang, "最小化窗口 / 关闭窗口", "Minimize / close the window"),
+                                ),
+                                (
+                                    tr(lang, "三指左右滑动", "Three-finger swipe"),
+                                    tr(lang, "切换窗口", "Switch windows (Alt+Tab)"),
+                                ),
+                            ];
+                            for (name, desc) in rows {
+                                ui.horizontal(|ui| {
+                                    ui.add_space(4.0);
+                                    ui.label(RichText::new("•").color(Color32::from_rgb(120, 140, 255)));
+                                    ui.label(RichText::new(name).color(Color32::from_gray(225)).size(13.0));
+                                    ui.label(RichText::new("—").color(Color32::from_gray(90)));
+                                    ui.label(RichText::new(desc).color(Color32::from_gray(150)).size(12.0));
+                                });
+                                ui.add_space(2.0);
+                            }
+                        },
+                    );
 
                     ui.add_space(8.0);
 
                     ui.horizontal(|ui| {
                         ui.add_space(18.0);
-                        if ui.button("重新下发全部设置").clicked() {
+                        if ui.button(tr(lang, "重新下发全部设置", "Reapply all settings")).clicked() {
                             self.reapply();
                         }
-                        let auto_label = if self.autostart { "✓ 开机自启" } else { "开机自启" };
+                        let auto_label = if self.autostart {
+                            tr(lang, "✓ 开机自启", "✓ Start with Windows")
+                        } else {
+                            tr(lang, "开机自启", "Start with Windows")
+                        };
                         if ui.button(auto_label).clicked() {
                             self.set_autostart(!self.autostart);
                         }
-                        if ui.button("恢复推荐默认值").clicked() {
+                        if ui.button(tr(lang, "恢复推荐默认值", "Restore defaults")).clicked() {
                             self.settings.reset_to_defaults();
                             self.settings.save();
                             self.reapply();
                         }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.add_space(16.0);
+                            let target = if lang == Lang::Zh { Lang::En } else { Lang::Zh };
+                            let label = if lang == Lang::Zh { "English" } else { "中文" };
+                            if ui.button(label).on_hover_text(tr(lang, "切换界面语言", "Switch UI language")).clicked() {
+                                self.set_language(ctx, target);
+                            }
+                        });
                     });
 
                     if let Some((text, ok, at)) = &self.toast {
@@ -275,13 +367,13 @@ impl eframe::App for HonorPadApp {
                         }
                     }
 
-                    if let (Some(action), Some(at)) = (&self.last_action, self.last_action_at) {
+                    if let (Some(action), Some(at)) = (self.last_action, self.last_action_at) {
                         if at.elapsed() < Duration::from_secs(5) {
                             ui.add_space(4.0);
                             ui.horizontal(|ui| {
                                 ui.add_space(18.0);
                                 ui.label(
-                                    RichText::new(format!("最近手势：{action}"))
+                                    RichText::new(format!("{}: {action}", tr(lang, "最近手势", "Last gesture")))
                                         .size(12.0)
                                         .color(Color32::from_gray(130)),
                                 );
@@ -314,7 +406,7 @@ fn card(ui: &mut egui::Ui, title: &str, subtitle: &str, add: impl FnOnce(&mut eg
 }
 
 /// 画一张触控板示意图：左右边缘高亮（亮度/音量），四角标注最小化/关闭。
-fn pad_diagram(ui: &mut egui::Ui) {
+fn pad_diagram(ui: &mut egui::Ui, lang: Lang) {
     let width = ui.available_width().min(420.0);
     let height = 128.0;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(width, height), egui::Sense::hover());
@@ -351,14 +443,18 @@ fn pad_diagram(ui: &mut egui::Ui) {
     painter.text(
         center - Vec2::new(0.0, 10.0),
         egui::Align2::CENTER_CENTER,
-        "触控板",
+        tr(lang, "触控板", "Touchpad"),
         egui::FontId::proportional(13.0),
         Color32::from_gray(140),
     );
     painter.text(
         center + Vec2::new(0.0, 12.0),
         egui::Align2::CENTER_CENTER,
-        "左边缘上下滑 = 亮度 · 右边缘上下滑 = 音量 · 轻敲 = 截图",
+        tr(
+            lang,
+            "左边缘上下滑 = 亮度 · 右边缘上下滑 = 音量 · 轻敲 = 截图",
+            "Left edge = brightness · Right edge = volume · Knock = screenshot",
+        ),
         egui::FontId::proportional(10.5),
         Color32::from_gray(120),
     );
@@ -366,21 +462,21 @@ fn pad_diagram(ui: &mut egui::Ui) {
     painter.text(
         rect.min + Vec2::new(34.0, 12.0),
         egui::Align2::LEFT_TOP,
-        "最小化",
+        tr(lang, "最小化", "Minimize"),
         corner_font.clone(),
         Color32::from_gray(150),
     );
     painter.text(
         rect.max - Vec2::new(34.0, 12.0),
         egui::Align2::RIGHT_BOTTOM,
-        "关闭",
+        tr(lang, "关闭", "Close"),
         corner_font,
         Color32::from_gray(150),
     );
 }
 
 /// 画一行设置，返回新选中的值（未改动为 None）。
-fn setting_row(ui: &mut egui::Ui, settings: &Settings, setting: Setting, present: bool) -> Option<u8> {
+fn setting_row(ui: &mut egui::Ui, settings: &Settings, setting: Setting, present: bool, lang: Lang) -> Option<u8> {
     let current = settings.get(setting);
     let mut picked = None;
     // 固定行高：左侧文字区按内容宽度，右侧按钮组靠右排列。
@@ -388,16 +484,16 @@ fn setting_row(ui: &mut egui::Ui, settings: &Settings, setting: Setting, present
         Vec2::new(ui.available_width(), 44.0),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
+            let hint = i18n::setting_hint(lang, setting);
             ui.vertical(|ui| {
-                ui.label(RichText::new(setting.title()).size(13.5).color(Color32::from_gray(230)));
+                ui.label(RichText::new(i18n::setting_title(lang, setting)).size(13.5).color(Color32::from_gray(230)));
                 ui.add(
-                    egui::Label::new(RichText::new(setting.hint()).size(11.0).color(Color32::from_gray(125)))
-                        .truncate(),
+                    egui::Label::new(RichText::new(hint).size(11.0).color(Color32::from_gray(125))).truncate(),
                 )
-                .on_hover_text(setting.hint());
+                .on_hover_text(hint);
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                for (value, label) in setting.labels().iter().enumerate().rev() {
+                for (value, label) in i18n::setting_labels(lang, setting).iter().enumerate().rev() {
                     let value = value as u8;
                     let selected = value == current;
                     let text = RichText::new(*label).size(12.5).color(if selected {

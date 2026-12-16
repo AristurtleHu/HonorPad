@@ -16,6 +16,9 @@ pub struct Settings {
     /// key = Setting::key()，value = 0..=max。
     #[serde(default)]
     pub values: BTreeMap<String, u8>,
+    /// 界面语言："zh" / "en"；None = 跟随 Windows 显示语言。
+    #[serde(default)]
+    pub language: Option<String>,
 }
 
 impl Settings {
