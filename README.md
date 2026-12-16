@@ -1,79 +1,116 @@
-# HonorPad
+<p align="center">
+  <img src="assets/icon.png" width="96" alt="HonorPad icon">
+</p>
 
-**HONOR MagicBook Art 14 触控板设置面板** —— 不装 PC 管家，直接读写触控板固件。
+<h1 align="center">HonorPad</h1>
 
-定位类似 G-Helper：一个轻量原生小工具，只做一件事——把「电脑管家 → 触控板设置」里那页开关搬出来，并让边缘手势在 Windows 上真正生效。
+<p align="center">
+  <b>Touchpad settings for the HONOR MagicBook Art 14 — no PC Manager required.</b><br>
+  English · <a href="README.zh-CN.md">简体中文</a>
+</p>
 
-## 用它改什么
+<p align="center">
+  <img alt="platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-0078D6">
+  <img alt="language" src="https://img.shields.io/badge/language-Rust-orange">
+  <img alt="license" src="https://img.shields.io/badge/license-MIT-green">
+</p>
 
-| 设置 | 固件命令 | 取值 |
+---
+
+HonorPad is a tiny native tray app in the spirit of [G-Helper](https://github.com/seerge/g-helper): one job done well — it exposes the HONOR MagicBook Art 14 force-touchpad settings that normally live inside the bloated HONOR PC Manager, and makes the edge gestures actually work on Windows.
+
+No installer, no service, no telemetry, no admin rights needed to write the touchpad. One self-contained `.exe`.
+
+## Features
+
+- **All 12 firmware switches** written straight to the touchpad (no HONOR software needed)
+- **Edge & special gestures** turned into real Windows actions
+- **Settings survive sleep and reconnects** — the firmware forgets them, HonorPad reapplies automatically
+- **System tray** — close the window to hide it; the tray menu reopens it, reapplies settings, toggles autostart or quits
+- **English / 简体中文**, follows the Windows display language, switchable in the UI or with `--lang`
+- **Per-user JSON config**, **start with Windows** (HKCU Run), **single instance**
+
+### Firmware settings
+
+| Setting | Command | Values |
 |---|---|---|
-| 按压灵敏度 | `0x01` | 低 / 高 |
-| 震动强度 | `0x02` | 弱 / 中 / 强 |
-| 文本按压动作 | `0x03` | 关 / 开 |
-| 图片按压动作 | `0x04` | 关 / 开 |
-| 三指拖动 | `0x05` + `0x11` | 关 / 开 |
-| 类鼠标模式 | `0x06` | 关 / 开 |
-| 左边沿滑动调节亮度 | `0x07` | 关 / 开 |
-| 右边沿滑动调节音量 | `0x08` | 关 / 开 |
-| 右边沿打开控制中心 | `0x09` | 关 / 开 |
-| 顶角最小化/关闭窗口 | `0x0A` | 关 / 开 |
-| 指关节轻敲截图 | `0x0B` | 关 / 开 |
-| 指关节轻敲录屏 | `0x0C` | 关 / 开 |
+| Press sensitivity | `0x01` | Low / High |
+| Vibration strength | `0x02` | Low / Medium / High |
+| Pressure action on text | `0x03` | Off / On |
+| Pressure action on pictures | `0x04` | Off / On |
+| Three-finger drag | `0x05` + `0x11` | Off / On |
+| Mouse-like mode | `0x06` | Off / On |
+| Left-edge swipe: brightness | `0x07` | Off / On |
+| Right-edge swipe: volume | `0x08` | Off / On |
+| Edge swipe: Control Center | `0x09` | Off / On |
+| Top corners: minimize / close | `0x0A` | Off / On |
+| Knuckle double-tap: screenshot | `0x0B` | Off / On |
+| Knuckle double-tap: screen recording | `0x0C` | Off / On |
 
-「边缘与特殊手势」：
+### Edge & special gestures
 
-- **左边沿上下滑** → 屏幕亮度（优先走 HONOR ACPI-WMI `06 35 <方向>`，失败退回 `WmiSetBrightness`）
-- **右边沿上下滑** → 音量（`VK_VOLUME_UP/DOWN`）
-- **单指关节轻敲两下** → 全屏截图存到「图片\屏幕截图」并复制到剪贴板
-- **双指关节轻敲两下** → 录屏（`Win+Alt+R`）
-- **左上角 / 右上角点击** → 最小化 / 关闭窗口
-- **三指左右滑动** → 切换窗口（`Alt+Tab`）
+| Gesture | Windows action |
+|---|---|
+| Slide one finger along the **left edge** | Screen brightness (HONOR ACPI-WMI `06 35 <dir>`, falls back to `WmiSetBrightness`) |
+| Slide one finger along the **right edge** | Volume up / down (`VK_VOLUME_*`) |
+| Double-knock with **one knuckle** | Full-screen screenshot to `Pictures\Screenshots` + clipboard |
+| Double-knock with **two knuckles** | Screen recording (`Win+Alt+R`) |
+| Tap the **top-left / top-right corner** | Minimize / close the foreground window |
+| **Three-finger swipe** | Switch windows (`Alt+Tab`) |
+| Three-finger light touch | Search (`Win+S`) |
 
-## 协议（逆向结果）
+## Protocol
 
-GitHub 上已有多个开源项目分别逆向出同一套协议，本工具按其中交叉验证过的部分实现：
+The touchpad is a Goodix force pad exposed as a vendor HID collection:
 
-- 设备：Goodix 压感触控板，`VID 35CC:0104`（部分批次 `27C6:0F9A`），vendor 集合 `UsagePage 0xFF00 / Usage 0x0001`
-- 设置：9 字节 output report `0E CC VV 00 00 00 00 00 00`
-- 手势：同一集合的 9 字节 input report `0E TT PP ...`（`03` 亮度、`04` 音量、`05` 切窗口、`06` 截图、`07` 录屏、`08` 最小化、`09` 关闭、`0A` 控制中心…）
-- 固件**没有读回命令**，所以当前值由本应用保存在 `%APPDATA%\HonorPad\settings.json`，每次启动、唤醒、设备重连后自动重新下发
-- 写入触控板不需要管理员权限
+- **Device**: `VID 35CC:PID 0104` (some batches `27C6:0F9A`), Usage Page `0xFF00` / Usage `0x0001`
+- **Settings**: 9-byte output report `0E CC VV 00 00 00 00 00 00` (`CC` = command, `VV` = value)
+- **Gestures**: 9-byte input report on the same collection, `0E TT PP ...` (`TT` = event type, `PP` = parameter):
+  `03` brightness · `04` volume · `05` switch window · `06` screenshot · `07` screen recording · `08` minimize · `09` close · `0A` Control Center · `0B` heavy press · `0C` three-finger drag · `0F` double-finger press · `10` three-finger light touch
+- **No readback** — firmware never reports the current value, so HonorPad keeps the desired state in `%APPDATA%\HonorPad\settings.json` and rewrites it at startup, after resume and after the device reconnects
+- Writing settings needs **no administrator rights**
 
-参考实现：
+This protocol was cross-checked against several open-source reverse-engineering projects:
 
 - [Wintego/Honor-PC-Helper](https://github.com/Wintego/Honor-PC-Helper)
 - [hrach-gevorgyan/art14-helper](https://github.com/hrach-gevorgyan/art14-helper)
 - [ZachAR3/HonorControl](https://github.com/ZachAR3/HonorControl)
 - [MadhiasM/honor-magicbook-art-touchpad-gestures](https://github.com/MadhiasM/honor-magicbook-art-touchpad-gestures)
-- [逆向荣耀 Art 14 的压感触摸板](https://zambar.dev/posts/hook-touchpad-of-honor/)
+- [Reverse-engineering the HONOR Art 14 pressure touchpad](https://zambar.dev/posts/hook-touchpad-of-honor/)
 
-## 构建
+## Build
 
-需要 Rust 工具链（MSVC）与 Windows SDK（`rc.exe` 用来编译图标资源）：
+Requirements: Rust toolchain (MSVC target) and the Windows SDK (`rc.exe` is used to embed the icon resource).
 
 ```powershell
 cargo build --release
-# 产物：target\release\honorpad.exe（单文件，无运行时依赖）
+# output: target\release\honorpad.exe (single file, no runtime dependencies)
 cargo test
 ```
 
-## 使用
+## Usage
 
-- 双击运行，主窗口列出所有开关；关闭窗口会收进系统托盘，托盘菜单可重新打开、重新下发设置、切换开机自启或退出
-- 开机自启写入 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
-- 设置保存在 `%APPDATA%\HonorPad\settings.json`
-- 未检测到触控板时开关置灰并显示提示（非 Art 14 机器也能打开界面）
+- Run `honorpad.exe`. The window lists every switch; **closing it hides to the tray** (use the tray menu to quit).
+- Tray menu: **Open HonorPad**, **Reapply all settings**, **Start with Windows**, **Quit**.
+- CLI flags: `--lang en` / `--lang zh` force the UI language (otherwise it follows Windows and remembers your in-app choice).
+- Settings are stored in `%APPDATA%\HonorPad\settings.json`.
+- Autostart is written to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
+- On a machine without a HONOR touchpad the switches are greyed out and a hint is shown.
 
-## 结构
+## Project layout
 
 ```
-src/protocol.rs  固件协议：output report 编码、input 手势解析（纯函数，可单测）
-src/hid.rs       Win32 HID 枚举 / 写入 / 后台读取线程
-src/actions.rs   手势 → 亮度 / 音量 / 截图 / 窗口操作
-src/settings.rs  JSON 持久化 + 开机自启注册表
-src/events.rs    隐藏消息窗口：监听唤醒 / 设备重连
-src/tray.rs      系统托盘图标与菜单
-src/app.rs       egui 界面
-src/icon.rs      纯代码绘制的程序图标
+src/protocol.rs   Firmware protocol: output report encoding, gesture parsing (pure, unit-tested)
+src/hid.rs        Win32 HID enumeration / writes / background reader thread
+src/actions.rs    Gesture → brightness / volume / screenshot / window actions
+src/settings.rs   JSON persistence + autostart registry
+src/events.rs     Hidden message window: resume & device-arrival notifications
+src/i18n.rs       English / Simplified Chinese strings
+src/tray.rs       System tray icon and menu
+src/app.rs        egui user interface
+src/icon.rs       Procedurally drawn application icon
 ```
+
+## License
+
+[MIT](LICENSE)
