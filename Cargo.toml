@@ -1,0 +1,47 @@
+[package]
+name = "honorpad"
+version = "0.1.0"
+edition = "2021"
+description = "HONOR MagicBook Art 14 touchpad control panel — no PC Manager required"
+license = "MIT"
+
+[dependencies]
+eframe = { version = "0.33", default-features = false, features = ["default_fonts", "glow"] }
+tray-icon = "0.21"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Devices_HumanInterfaceDevice",
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Threading",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_DataExchange",
+    "Win32_System_Ole",
+    "Win32_System_Registry",
+    "Win32_System_Com",
+    "Win32_Graphics_Gdi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Shell",
+    "Win32_System_Console",
+    "Win32_System_Environment",
+    "Win32_System_SystemInformation",
+    "Win32_UI_HiDpi",
+    "Win32_Security",
+] }
+wmi = "0.17"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+png = "0.18"
+
+[build-dependencies]
+winresource = "0.1"
+png = "0.18"
+
+[profile.release]
+opt-level = "z"
+lto = true
+strip = true
+panic = "abort"
