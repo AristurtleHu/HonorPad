@@ -162,7 +162,6 @@ pub fn start_show_listener() {
 
 /// 真正退出程序（托盘菜单「退出」）。
 pub fn quit() {
-    use windows_sys::Win32::UI::WindowsAndMessaging::PostQuitMessage;
     if let Some(hwnd) = handle() {
         unsafe {
             windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
@@ -172,8 +171,12 @@ pub fn quit() {
                 0,
             );
         }
+        // 窗口隐藏时 eframe 可能不会立刻处理 WM_CLOSE，兜底直接退出，保证点「退出」一定生效。
+        thread::spawn(|| {
+            thread::sleep(Duration::from_millis(300));
+            std::process::exit(0);
+        });
     } else {
         std::process::exit(0);
     }
-    let _ = PostQuitMessage;
 }
