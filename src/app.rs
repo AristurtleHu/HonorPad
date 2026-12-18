@@ -102,10 +102,19 @@ impl HonorPadApp {
         });
         events::spawn_listener(event_tx);
 
+        const ICON_PX: u32 = 256;
         let icon_tex = ctx.load_texture(
             "app-icon",
-            egui::ColorImage::from_rgba_unmultiplied([64, 64], &crate::icon::render_rgba()),
-            egui::TextureOptions::LINEAR,
+            egui::ColorImage::from_rgba_unmultiplied(
+                [ICON_PX as usize, ICON_PX as usize],
+                &crate::icon::render_rgba(ICON_PX),
+            ),
+            egui::TextureOptions {
+                magnification: egui::TextureFilter::Linear,
+                minification: egui::TextureFilter::Linear,
+                wrap_mode: egui::TextureWrapMode::ClampToEdge,
+                mipmap_mode: Some(egui::TextureFilter::Linear),
+            },
         );
 
         Self {

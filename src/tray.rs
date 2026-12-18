@@ -63,7 +63,7 @@ pub fn spawn(lang: Lang) {
             &quit,
         ]);
 
-        let icon = Icon::from_rgba(crate::icon::render_rgba(), 64, 64).ok();
+        let icon = Icon::from_rgba(crate::icon::render_rgba(64), 64, 64).ok();
         let mut builder = TrayIconBuilder::new()
             .with_tooltip(match lang {
                 Lang::Zh => "HonorPad — 触控板设置",
