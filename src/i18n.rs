@@ -70,17 +70,17 @@ use crate::protocol::Setting;
 pub fn setting_title(lang: Lang, setting: Setting) -> &'static str {
     match setting {
         Setting::Sensitivity => tr(lang, "按压灵敏度", "Press sensitivity"),
-        Setting::Vibration => tr(lang, "震动强度", "Vibration strength"),
-        Setting::PressText => tr(lang, "文本按压动作", "Pressure action on text"),
-        Setting::PressPicture => tr(lang, "图片按压动作", "Pressure action on pictures"),
+        Setting::Vibration => tr(lang, "震动强度", "Haptics"),
+        Setting::PressText => tr(lang, "文本按压动作", "Text pressure action"),
+        Setting::PressPicture => tr(lang, "图片按压动作", "Image pressure action"),
         Setting::ThreeFingerDrag => tr(lang, "三指拖动", "Three-finger drag"),
         Setting::MouseLikeMode => tr(lang, "类鼠标模式", "Mouse-like mode"),
-        Setting::EdgeBrightness => tr(lang, "左边沿滑动调节亮度", "Left-edge swipe: brightness"),
-        Setting::EdgeVolume => tr(lang, "右边沿滑动调节音量", "Right-edge swipe: volume"),
-        Setting::EdgeControlCenter => tr(lang, "右边沿打开控制中心", "Edge swipe: Control Center"),
-        Setting::EdgeCloseOrMinimize => tr(lang, "顶角最小化/关闭窗口", "Top corners: minimize / close"),
-        Setting::KnuckleScreenshot => tr(lang, "指关节轻敲截图", "Knuckle double-tap: screenshot"),
-        Setting::KnuckleScreenRecord => tr(lang, "指关节轻敲录屏", "Knuckle double-tap: screen recording"),
+        Setting::EdgeBrightness => tr(lang, "左边沿滑动调节亮度", "Left edge: brightness"),
+        Setting::EdgeVolume => tr(lang, "右边沿滑动调节音量", "Right edge: volume"),
+        Setting::EdgeControlCenter => tr(lang, "右边沿打开控制中心", "Edge: Control Center"),
+        Setting::EdgeCloseOrMinimize => tr(lang, "顶角最小化/关闭窗口", "Corners: minimize / close"),
+        Setting::KnuckleScreenshot => tr(lang, "指关节轻敲截图", "Knuckle: screenshot"),
+        Setting::KnuckleScreenRecord => tr(lang, "指关节轻敲录屏", "Knuckle: recording"),
     }
 }
 
