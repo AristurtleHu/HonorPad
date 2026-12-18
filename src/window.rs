@@ -161,22 +161,9 @@ pub fn start_show_listener() {
 }
 
 /// 真正退出程序（托盘菜单「退出」）。
+///
+/// 不靠 `WM_CLOSE`：eframe 把 `CloseRequested` 放在下一次重绘时处理，而隐藏窗口收不到重绘，
+/// 关闭请求会一直卡住。设置每次修改都已落盘，直接退出即可。
 pub fn quit() {
-    if let Some(hwnd) = handle() {
-        unsafe {
-            windows_sys::Win32::UI::WindowsAndMessaging::PostMessageW(
-                hwnd,
-                windows_sys::Win32::UI::WindowsAndMessaging::WM_CLOSE,
-                0,
-                0,
-            );
-        }
-        // 窗口隐藏时 eframe 可能不会立刻处理 WM_CLOSE，兜底直接退出，保证点「退出」一定生效。
-        thread::spawn(|| {
-            thread::sleep(Duration::from_millis(300));
-            std::process::exit(0);
-        });
-    } else {
-        std::process::exit(0);
-    }
+    std::process::exit(0);
 }
