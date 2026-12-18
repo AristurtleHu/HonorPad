@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use windows_sys::Win32::Foundation::SYSTEMTIME;
@@ -166,20 +167,17 @@ fn with_wmi<T>(f: impl FnOnce(&wmi::WMIConnection) -> Result<T, String>) -> Resu
     })
 }
 
-thread_local! {
-    /// HONOR ACPI-WMI 需要管理员权限；失败一次后本次会话直接走回退路径，不再每次滑都白试。
-    static HONOR_WMI_UNAVAILABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
+/// HONOR ACPI-WMI 需要管理员权限；失败一次后本次会话直接走回退路径，不再每次滑都白试。
+static HONOR_WMI_UNAVAILABLE: AtomicBool = AtomicBool::new(false);
 
 /// 优先走 HONOR ACPI-WMI 的 `06 35 <方向>`（固件自己调亮度，系统会弹 OSD）；
 /// 失败则退回 `WmiSetBrightness` 直接改百分比。
 fn step_brightness(up: bool) {
-    let available = !HONOR_WMI_UNAVAILABLE.with(|flag| flag.get());
-    if available {
+    if !HONOR_WMI_UNAVAILABLE.load(Ordering::Relaxed) {
         if honor_brightness_step(up).is_ok() {
             return;
         }
-        HONOR_WMI_UNAVAILABLE.with(|flag| flag.set(true));
+        HONOR_WMI_UNAVAILABLE.store(true, Ordering::Relaxed);
     }
     let _ = wmi_brightness_by(if up { 3 } else { -3 });
 }
@@ -384,10 +382,6 @@ fn dib_bytes(shot: &Shot) -> Vec<u8> {
     dib
 }
 
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
 fn screenshots_folder() -> PathBuf {
     unsafe {
         let mut ptr: *mut u16 = std::ptr::null_mut();
@@ -469,7 +463,7 @@ fn copy_to_clipboard(shot: &Shot, rgba: &[u8]) -> bool {
             return false;
         }
         EmptyClipboard();
-        let png_format = RegisterClipboardFormatW(wide("PNG").as_ptr());
+        let png_format = RegisterClipboardFormatW(crate::wide("PNG").as_ptr());
         let mut ok = put_clipboard(CF_DIB as u32, &dib);
         if png_format != 0 {
             ok |= put_clipboard(png_format, &png_bytes);

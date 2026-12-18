@@ -16,6 +16,11 @@ mod window;
 use eframe::egui;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
+/// 转成以 NUL 结尾的 UTF-16 字符串，供 Win32 宽字符 API 使用。
+pub fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
 fn main() -> eframe::Result {
     // 单实例：已有实例在运行时让它把弹窗弹出来，然后退出。
     if window::is_second_instance() {
@@ -51,7 +56,7 @@ fn main() -> eframe::Result {
         Box::new(move |cc| {
             if let Ok(handle) = cc.window_handle() {
                 if let RawWindowHandle::Win32(win32) = handle.as_raw() {
-                    window::init(win32.hwnd.get());
+                    window::init(win32.hwnd.get(), cc.egui_ctx.clone());
                     if !start_in_tray {
                         window::show_popup();
                     }

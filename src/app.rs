@@ -74,7 +74,6 @@ pub struct HonorPadApp {
 
 impl HonorPadApp {
     pub fn new(ctx: &egui::Context) -> Self {
-        crate::window::set_context(ctx.clone());
         let (gesture_tx, gesture_rx) = std::sync::mpsc::channel::<Gesture>();
         let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<Cmd>();
         let (event_tx, event_rx) = std::sync::mpsc::channel::<SystemEvent>();

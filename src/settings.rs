@@ -111,12 +111,8 @@ pub mod autostart {
     const RUN_KEY: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
     const VALUE_NAME: &str = "HonorPad";
 
-    fn wide(s: &str) -> Vec<u16> {
-        s.encode_utf16().chain(std::iter::once(0)).collect()
-    }
-
     fn open_run() -> Option<HKEY> {
-        let sub = wide(RUN_KEY);
+        let sub = crate::wide(RUN_KEY);
         let mut key: HKEY = std::ptr::null_mut();
         let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, sub.as_ptr(), 0, KEY_SET_VALUE, &mut key) };
         (status == ERROR_SUCCESS).then_some(key)
@@ -127,8 +123,8 @@ pub mod autostart {
             return false;
         };
         let Some(key) = open_run() else { return false };
-        let name = wide(VALUE_NAME);
-        let value = wide(&format!("\"{}\" --tray", exe.display()));
+        let name = crate::wide(VALUE_NAME);
+        let value = crate::wide(&format!("\"{}\" --tray", exe.display()));
         let bytes = (value.len() - 1) * 2;
         let status = unsafe {
             RegSetValueExW(key, name.as_ptr(), 0, REG_SZ, value.as_ptr() as *const u8, bytes as u32)
@@ -139,7 +135,7 @@ pub mod autostart {
 
     pub fn disable() -> bool {
         let Some(key) = open_run() else { return false };
-        let name = wide(VALUE_NAME);
+        let name = crate::wide(VALUE_NAME);
         let status = unsafe { RegDeleteValueW(key, name.as_ptr()) };
         unsafe { RegCloseKey(key) };
         status == ERROR_SUCCESS || status == windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND
@@ -148,13 +144,13 @@ pub mod autostart {
     /// 当前是否已写入自启项。
     pub fn is_enabled() -> bool {
         use windows_sys::Win32::System::Registry::{RegQueryValueExW, KEY_READ, REG_VALUE_TYPE};
-        let sub = wide(RUN_KEY);
+        let sub = crate::wide(RUN_KEY);
         let mut key: HKEY = std::ptr::null_mut();
         let status = unsafe { RegOpenKeyExW(HKEY_CURRENT_USER, sub.as_ptr(), 0, KEY_READ, &mut key) };
         if status != ERROR_SUCCESS {
             return false;
         }
-        let name = wide(VALUE_NAME);
+        let name = crate::wide(VALUE_NAME);
         let mut kind: REG_VALUE_TYPE = 0;
         let mut len: u32 = 0;
         let status = unsafe {

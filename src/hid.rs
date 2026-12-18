@@ -56,10 +56,6 @@ impl HidInterface {
     }
 }
 
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
 /// 列出当前所有 HID 接口（无需管理员权限）。
 pub fn list_present() -> Vec<HidInterface> {
     let mut hid_guid: GUID = GUID::default();
@@ -110,7 +106,7 @@ pub fn list_present() -> Vec<HidInterface> {
 }
 
 fn query_interface(path: &str) -> Option<HidInterface> {
-    let wpath = wide(path);
+    let wpath = crate::wide(path);
     let handle = unsafe {
         CreateFileW(
             wpath.as_ptr(),
@@ -166,7 +162,7 @@ pub fn find_control() -> Option<HidInterface> {
 }
 
 fn open(path: &str, access: u32, overlapped: bool) -> Result<HANDLE, String> {
-    let wpath = wide(path);
+    let wpath = crate::wide(path);
     let flags = if overlapped { FILE_FLAG_OVERLAPPED } else { 0 };
     let handle = unsafe {
         CreateFileW(

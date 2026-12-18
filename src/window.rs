@@ -34,18 +34,11 @@ static CONTEXT: OnceLock<eframe::egui::Context> = OnceLock::new();
 static VISIBLE: AtomicBool = AtomicBool::new(false);
 static LAST_HIDDEN: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// 记录 egui 上下文：弹窗从托盘/第二实例唤起时主动请求一次重绘，隐藏时就不用轮询了。
-pub fn set_context(ctx: eframe::egui::Context) {
-    let _ = CONTEXT.set(ctx);
-}
-
-fn wide(s: &str) -> Vec<u16> {
-    s.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-/// 记录 eframe 创建的窗口句柄（在 App 初始化时调用一次）。
-pub fn init(hwnd: isize) {
+/// 记录 eframe 创建的窗口句柄与 egui 上下文（在 App 初始化时调用一次）。
+/// 弹窗从托盘/第二实例唤起时用上下文主动请求重绘，隐藏时就不用轮询了。
+pub fn init(hwnd: isize, ctx: eframe::egui::Context) {
     let _ = HWND.set(hwnd);
+    let _ = CONTEXT.set(ctx);
 }
 
 fn handle() -> Option<HWND> {
@@ -132,7 +125,7 @@ pub fn is_second_instance() -> bool {
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
     use windows_sys::Win32::System::Threading::CreateMutexW;
 
-    let name = wide(MUTEX_NAME);
+    let name = crate::wide(MUTEX_NAME);
     let handle = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
     if handle.is_null() {
         return false;
@@ -142,7 +135,7 @@ pub fn is_second_instance() -> bool {
 
 /// 通知已运行的实例把弹窗弹出来。
 pub fn signal_show() {
-    let name = wide(SHOW_EVENT_NAME);
+    let name = crate::wide(SHOW_EVENT_NAME);
     let ev = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr()) };
     if !ev.is_null() {
         unsafe {
@@ -155,7 +148,7 @@ pub fn signal_show() {
 /// 后台线程等待「显示弹窗」事件（第二次启动程序时触发）。
 pub fn start_show_listener() {
     thread::spawn(|| {
-        let name = wide(SHOW_EVENT_NAME);
+        let name = crate::wide(SHOW_EVENT_NAME);
         let ev = unsafe { CreateEventW(std::ptr::null(), 0, 0, name.as_ptr()) };
         if ev.is_null() {
             return;
