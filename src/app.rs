@@ -852,7 +852,12 @@ fn footer(ui: &mut egui::Ui, app: &mut HonorPadApp, lang: Lang) {
         if ui.add(btn(tr(lang, "恢复默认", "Reset defaults"), false)).clicked() {
             app.settings.reset_to_defaults();
             app.settings.save();
-            app.reapply();
+            let _ = app.commands.send(Cmd::Reapply);
+            app.toast = Some((
+                tr(app.lang, "已恢复默认设置", "Defaults restored").into(),
+                true,
+                Instant::now(),
+            ));
         }
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
