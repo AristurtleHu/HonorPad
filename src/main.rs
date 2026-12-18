@@ -71,7 +71,6 @@ fn setup_fonts(ctx: &egui::Context) {
     // 西文用 Segoe UI，中文用微软雅黑；按顺序回退。
     for (name, path) in [
         ("segoe", "C:\\Windows\\Fonts\\segoeui.ttf"),
-        ("segoe-bold", "C:\\Windows\\Fonts\\seguisb.ttf"),
         ("yahei", "C:\\Windows\\Fonts\\msyh.ttc"),
         ("simhei", "C:\\Windows\\Fonts\\simhei.ttf"),
     ] {

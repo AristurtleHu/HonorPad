@@ -30,8 +30,14 @@ const SHOW_EVENT_NAME: &str = "Local\\HonorPad.Show";
 const MUTEX_NAME: &str = "Local\\HonorPad.SingleInstance";
 
 static HWND: OnceLock<isize> = OnceLock::new();
+static CONTEXT: OnceLock<eframe::egui::Context> = OnceLock::new();
 static VISIBLE: AtomicBool = AtomicBool::new(false);
 static LAST_HIDDEN: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// 记录 egui 上下文：弹窗从托盘/第二实例唤起时主动请求一次重绘，隐藏时就不用轮询了。
+pub fn set_context(ctx: eframe::egui::Context) {
+    let _ = CONTEXT.set(ctx);
+}
 
 fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
@@ -71,6 +77,9 @@ pub fn show_popup() {
         SetForegroundWindow(hwnd);
     }
     VISIBLE.store(true, Ordering::SeqCst);
+    if let Some(ctx) = CONTEXT.get() {
+        ctx.request_repaint();
+    }
 }
 
 /// 收起到托盘。

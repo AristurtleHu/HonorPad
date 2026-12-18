@@ -74,6 +74,7 @@ pub struct HonorPadApp {
 
 impl HonorPadApp {
     pub fn new(ctx: &egui::Context) -> Self {
+        crate::window::set_context(ctx.clone());
         let (gesture_tx, gesture_rx) = std::sync::mpsc::channel::<Gesture>();
         let (cmd_tx, cmd_rx) = std::sync::mpsc::channel::<Cmd>();
         let (event_tx, event_rx) = std::sync::mpsc::channel::<SystemEvent>();
@@ -296,8 +297,10 @@ impl eframe::App for HonorPadApp {
             self.was_focused = false;
         }
 
-        // 弹窗可见时高频刷新（手势/失焦），隐藏时低频省电。
-        ctx.request_repaint_after(Duration::from_millis(if crate::window::is_visible() { 100 } else { 400 }));
+        // 弹窗可见时定期刷新（失焦/手势提示）；隐藏时不再轮询，靠 show_popup 主动请求重绘。
+        if crate::window::is_visible() {
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
 
         let lang = self.lang;
         let present = self.present();

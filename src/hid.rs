@@ -137,7 +137,7 @@ fn query_interface(path: &str) -> Option<HidInterface> {
 
         let mut caps = HIDP_CAPS::default();
         let mut preparsed: isize = 0;
-        if unsafe { HidD_GetPreparsedData(handle, &mut preparsed) } {
+        if unsafe { HidD_GetPreparsedData(handle, &mut preparsed) } && preparsed != 0 {
             let status = unsafe { HidP_GetCaps(preparsed, &mut caps) };
             unsafe { HidD_FreePreparsedData(preparsed) };
             if status != HIDP_STATUS_SUCCESS {

@@ -56,12 +56,6 @@ impl Settings {
             .min(setting.max())
     }
 
-    /// 用户是否显式设置过（用于启动时决定要不要下发：没设过的保持固件默认，不打扰）。
-    #[allow(dead_code)]
-    pub fn is_set(&self, setting: Setting) -> bool {
-        self.values.contains_key(setting.key())
-    }
-
     pub fn set(&mut self, setting: Setting, value: u8) {
         self.values.insert(setting.key().to_string(), value.min(setting.max()));
     }
@@ -192,7 +186,7 @@ mod tests {
         let settings = Settings::default();
         for setting in Setting::ALL {
             assert_eq!(settings.get(setting), setting.default_value());
-            assert!(!settings.is_set(setting));
+            assert!(!settings.values.contains_key(setting.key()));
         }
     }
 
@@ -202,7 +196,7 @@ mod tests {
         settings.set(Setting::Vibration, 2);
         settings.set(Setting::Vibration, 9);
         assert_eq!(settings.get(Setting::Vibration), 2);
-        assert!(settings.is_set(Setting::Vibration));
+        assert!(settings.values.contains_key(Setting::Vibration.key()));
         assert_eq!(settings.get(Setting::EdgeBrightness), 1);
     }
 
@@ -223,7 +217,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.reset_to_defaults();
         for setting in Setting::ALL {
-            assert!(settings.is_set(setting));
+            assert!(settings.values.contains_key(setting.key()));
             assert_eq!(settings.get(setting), setting.default_value());
         }
     }

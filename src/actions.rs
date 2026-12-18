@@ -7,9 +7,9 @@ use std::cell::RefCell;
 use std::ffi::c_void;
 use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
-use windows_sys::Win32::Foundation::{HWND, POINT, SYSTEMTIME};
+use windows_sys::Win32::Foundation::SYSTEMTIME;
 use windows_sys::Win32::Graphics::Gdi::{
     BitBlt, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject,
     BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, SRCCOPY,
@@ -166,11 +166,20 @@ fn with_wmi<T>(f: impl FnOnce(&wmi::WMIConnection) -> Result<T, String>) -> Resu
     })
 }
 
+thread_local! {
+    /// HONOR ACPI-WMI 需要管理员权限；失败一次后本次会话直接走回退路径，不再每次滑都白试。
+    static HONOR_WMI_UNAVAILABLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// 优先走 HONOR ACPI-WMI 的 `06 35 <方向>`（固件自己调亮度，系统会弹 OSD）；
 /// 失败则退回 `WmiSetBrightness` 直接改百分比。
 fn step_brightness(up: bool) {
-    if honor_brightness_step(up).is_ok() {
-        return;
+    let available = !HONOR_WMI_UNAVAILABLE.with(|flag| flag.get());
+    if available {
+        if honor_brightness_step(up).is_ok() {
+            return;
+        }
+        HONOR_WMI_UNAVAILABLE.with(|flag| flag.set(true));
     }
     let _ = wmi_brightness_by(if up { 3 } else { -3 });
 }
@@ -303,7 +312,7 @@ fn capture_virtual_screen() -> Result<Shot, String> {
             return Err("CreateCompatibleDC 失败".into());
         }
 
-        let mut bmi = BITMAPINFO {
+        let bmi = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
                 biWidth: width,
@@ -316,7 +325,7 @@ fn capture_virtual_screen() -> Result<Shot, String> {
             ..Default::default()
         };
         let mut bits: *mut c_void = std::ptr::null_mut();
-        let bitmap = CreateDIBSection(mem_dc, &mut bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
+        let bitmap = CreateDIBSection(mem_dc, &bmi, DIB_RGB_COLORS, &mut bits, std::ptr::null_mut(), 0);
         if bitmap.is_null() || bits.is_null() {
             DeleteDC(mem_dc);
             ReleaseDC(std::ptr::null_mut(), screen_dc);
@@ -406,10 +415,6 @@ fn timestamp_name() -> String {
     )
 }
 
-fn unix_secs() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
-}
-
 /// 全屏截图：存 PNG 到「图片\屏幕截图」，同时放进剪贴板。返回保存路径。
 pub fn take_screenshot() -> Result<PathBuf, String> {
     let shot = capture_virtual_screen()?;
@@ -434,7 +439,6 @@ pub fn take_screenshot() -> Result<PathBuf, String> {
     drop(writer);
 
     let _ = copy_to_clipboard(&shot, &rgba);
-    let _ = (unix_secs, wide); // 保留给调试/将来扩展
     Ok(path)
 }
 
@@ -452,7 +456,16 @@ fn copy_to_clipboard(shot: &Shot, rgba: &[u8]) -> bool {
     let dib = dib_bytes(shot);
 
     unsafe {
-        if OpenClipboard(std::ptr::null_mut()) == 0 {
+        // 剪贴板可能被其他程序短暂占用，重试几次。
+        let mut opened = false;
+        for _ in 0..3 {
+            if OpenClipboard(std::ptr::null_mut()) != 0 {
+                opened = true;
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        if !opened {
             return false;
         }
         EmptyClipboard();
@@ -482,7 +495,3 @@ unsafe fn put_clipboard(format: u32, data: &[u8]) -> bool {
     }
     true
 }
-
-// 保留一个未使用的 HWND 类型别名导入，避免 windows-sys 不同版本下未使用告警。
-#[allow(dead_code)]
-fn _hwnd_type(_: HWND, _: POINT) {}
