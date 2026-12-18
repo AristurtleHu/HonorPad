@@ -288,6 +288,10 @@ impl eframe::App for HonorPadApp {
         let visible = crate::window::is_visible();
         let focused = ctx.input(|i| i.focused);
         if visible {
+            if !self.was_focused && focused {
+                // 每次弹出都从注册表重新读取，托盘右键改过自启后界面保持同步。
+                self.autostart = crate::settings::autostart_is_enabled();
+            }
             if self.was_focused && !focused {
                 crate::window::hide_popup();
             }

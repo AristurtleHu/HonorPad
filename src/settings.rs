@@ -68,14 +68,19 @@ impl Settings {
         }
     }
 
-    /// 把保存过的所有值按固定顺序重新写入固件。返回成功写入的设置数。
+    /// 把 12 项设置（未保存过的用推荐默认值）按固定顺序重新写入固件。返回成功写入的设置数。
     pub fn apply_all(&self) -> Result<usize, String> {
         let mut applied = 0;
+        let mut last_err = None;
         for setting in Setting::ALL {
-            if let Some(&value) = self.values.get(setting.key()) {
-                crate::hid::apply_setting(setting, value)?;
+            if let Err(err) = crate::hid::apply_setting(setting, self.get(setting)) {
+                last_err = Some(err);
+            } else {
                 applied += 1;
             }
+        }
+        if applied == 0 {
+            return Err(last_err.unwrap_or_else(|| "未找到 HONOR 触控板".into()));
         }
         Ok(applied)
     }
