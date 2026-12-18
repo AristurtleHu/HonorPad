@@ -335,6 +335,7 @@ impl eframe::App for HonorPadApp {
                 // 固定底栏
                 egui::TopBottomPanel::bottom("footer")
                     .exact_height(50.0)
+                    .show_separator_line(false)
                     .frame(Frame::NONE.inner_margin(Margin::symmetric(14, 8)))
                     .show_inside(&mut content, |ui| footer(ui, self, lang));
 
