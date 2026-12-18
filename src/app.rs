@@ -349,62 +349,59 @@ impl eframe::App for HonorPadApp {
                 egui::CentralPanel::default()
                     .frame(Frame::NONE.inner_margin(Margin::symmetric(14, 2)))
                     .show_inside(&mut content, |ui| {
-                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                            let mut pending: Option<(Setting, u8)> = None;
-                            // 触控板示意图
-                            Frame::NONE
-                                .fill(BG_CARD)
-                                .corner_radius(CornerRadius::same(12))
-                                .inner_margin(Margin::same(12))
-                                .stroke(Stroke::new(1.0, BORDER))
-                                .show(ui, |ui| touchpad_visual(ui, &self.settings, lang));
+                        let mut pending: Option<(Setting, u8)> = None;
+                        // 触控板示意图
+                        Frame::NONE
+                            .fill(BG_CARD)
+                            .corner_radius(CornerRadius::same(12))
+                            .inner_margin(Margin::same(12))
+                            .stroke(Stroke::new(1.0, BORDER))
+                            .show(ui, |ui| touchpad_visual(ui, &self.settings, lang));
 
-                            ui.add_space(12.0);
+                        ui.add_space(12.0);
 
-                            // 两列设置卡片
-                            ui.columns(2, |cols| {
-                                let mut set = |setting: Setting, value: u8| {
-                                    pending = Some((setting, value));
-                                };
-                                setting_card(
-                                    &mut cols[0],
-                                    tr(lang, "手感与按压", "FEEL & PRESSURE"),
-                                    &[
-                                        Setting::Sensitivity,
-                                        Setting::Vibration,
-                                        Setting::PressText,
-                                        Setting::PressPicture,
-                                        Setting::ThreeFingerDrag,
-                                        Setting::MouseLikeMode,
-                                    ],
-                                    &self.settings,
-                                    present,
-                                    lang,
-                                    &mut set,
-                                );
-                                setting_card(
-                                    &mut cols[1],
-                                    tr(lang, "边缘与手势", "EDGES & GESTURES"),
-                                    &[
-                                        Setting::EdgeBrightness,
-                                        Setting::EdgeVolume,
-                                        Setting::EdgeControlCenter,
-                                        Setting::EdgeCloseOrMinimize,
-                                        Setting::KnuckleScreenshot,
-                                        Setting::KnuckleScreenRecord,
-                                    ],
-                                    &self.settings,
-                                    present,
-                                    lang,
-                                    &mut set,
-                                );
-                            });
-
-                            if let Some((setting, value)) = pending {
-                                self.set_setting(setting, value);
-                            }
-                            ui.add_space(8.0);
+                        // 两列设置卡片
+                        ui.columns(2, |cols| {
+                            let mut set = |setting: Setting, value: u8| {
+                                pending = Some((setting, value));
+                            };
+                            setting_card(
+                                &mut cols[0],
+                                tr(lang, "手感与按压", "FEEL & PRESSURE"),
+                                &[
+                                    Setting::Sensitivity,
+                                    Setting::Vibration,
+                                    Setting::PressText,
+                                    Setting::PressPicture,
+                                    Setting::ThreeFingerDrag,
+                                    Setting::MouseLikeMode,
+                                ],
+                                &self.settings,
+                                present,
+                                lang,
+                                &mut set,
+                            );
+                            setting_card(
+                                &mut cols[1],
+                                tr(lang, "边缘与手势", "EDGES & GESTURES"),
+                                &[
+                                    Setting::EdgeBrightness,
+                                    Setting::EdgeVolume,
+                                    Setting::EdgeControlCenter,
+                                    Setting::EdgeCloseOrMinimize,
+                                    Setting::KnuckleScreenshot,
+                                    Setting::KnuckleScreenRecord,
+                                ],
+                                &self.settings,
+                                present,
+                                lang,
+                                &mut set,
+                            );
                         });
+
+                        if let Some((setting, value)) = pending {
+                            self.set_setting(setting, value);
+                        }
                     });
             });
 
