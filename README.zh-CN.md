@@ -18,7 +18,7 @@
 ---
 
 <p align="center">
-  <img src="assets/screenshot.png" width="480" alt="HonorPad 弹窗">
+  <img src="assets/screenshot-zh.png" width="480" alt="HonorPad 弹窗">
 </p>
 
 HonorPad 是一个类似 [G-Helper](https://github.com/seerge/g-helper) 的原生小工具：只做一件事——把「HONOR 电脑管家 → 触控板设置」里那页开关搬出来，让 HONOR MagicBook Art 14 的压感触控板设置和边缘手势在 Windows 上真正生效，而不必安装臃肿的电脑管家。

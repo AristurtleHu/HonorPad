@@ -18,7 +18,7 @@
 ---
 
 <p align="center">
-  <img src="assets/screenshot.png" width="480" alt="HonorPad popup">
+  <img src="assets/screenshot-en.png" width="480" alt="HonorPad popup">
 </p>
 
 HonorPad is a tiny native tray app in the spirit of [G-Helper](https://github.com/seerge/g-helper): one job done well — it exposes the HONOR MagicBook Art 14 force-touchpad settings that normally live inside the bloated HONOR PC Manager, and makes the edge gestures actually work on Windows.
