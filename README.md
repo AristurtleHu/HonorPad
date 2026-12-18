@@ -17,18 +17,23 @@
 
 ---
 
+<p align="center">
+  <img src="assets/screenshot.png" width="480" alt="HonorPad popup">
+</p>
+
 HonorPad is a tiny native tray app in the spirit of [G-Helper](https://github.com/seerge/g-helper): one job done well — it exposes the HONOR MagicBook Art 14 force-touchpad settings that normally live inside the bloated HONOR PC Manager, and makes the edge gestures actually work on Windows.
 
 No installer, no service, no telemetry, no admin rights needed to write the touchpad. One self-contained `.exe`.
 
 ## Features
 
-- **All 12 firmware switches** written straight to the touchpad (no HONOR software needed)
+- **Tray popup, like G-Helper** — sits in the system tray and opens a compact borderless panel in the bottom-right corner above the taskbar; click the tray icon again, click elsewhere, or press the × to hide it
+- **All 12 firmware switches** written straight to the touchpad (no HONOR software needed), arranged in two cards with instant-apply toggles
+- **Live touchpad diagram** — enabled edges and gestures light up on a mini trackpad so you can see what's on at a glance
 - **Edge & special gestures** turned into real Windows actions
 - **Settings survive sleep and reconnects** — the firmware forgets them, HonorPad reapplies automatically
-- **System tray** — close the window to hide it; the tray menu reopens it, reapplies settings, toggles autostart or quits
 - **English / 简体中文**, follows the Windows display language, switchable in the UI or with `--lang`
-- **Per-user JSON config**, **start with Windows** (HKCU Run), **single instance**
+- **Per-user JSON config**, **start with Windows** (HKCU Run), **single instance** (launching again pops up the existing tray instance)
 
 ### Firmware settings
 
@@ -90,8 +95,9 @@ cargo test
 
 ## Usage
 
-- Run `honorpad.exe`. The window lists every switch; **closing it hides to the tray** (use the tray menu to quit).
-- Tray menu: **Open HonorPad**, **Reapply all settings**, **Start with Windows**, **Quit**.
+- Run `honorpad.exe`. It starts in the **system tray** (no window). **Left-click the tray icon** to open the popup in the bottom-right corner of the monitor the cursor is on; left-click again to hide it. The popup also hides itself when it loses focus.
+- The popup is a frameless, always-on-top panel with a draggable header, two setting cards, and a fixed footer: **Reapply**, **Start with Windows**, **Defaults**, language switch.
+- Tray right-click menu: **Open HonorPad**, **Reapply all settings**, **Start with Windows**, **Quit**.
 - CLI flags: `--lang en` / `--lang zh` force the UI language (otherwise it follows Windows and remembers your in-app choice).
 - Settings are stored in `%APPDATA%\HonorPad\settings.json`.
 - Autostart is written to `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
@@ -107,6 +113,7 @@ src/settings.rs   JSON persistence + autostart registry
 src/events.rs     Hidden message window: resume & device-arrival notifications
 src/i18n.rs       English / Simplified Chinese strings
 src/tray.rs       System tray icon and menu
+src/window.rs     Frameless popup positioning (bottom-right of work area) & show/hide
 src/app.rs        egui user interface
 src/icon.rs       Procedurally drawn application icon
 ```
