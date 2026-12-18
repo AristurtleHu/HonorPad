@@ -95,8 +95,8 @@ cargo test
 
 ## Usage
 
-- Run `honorpad.exe`. It starts in the **system tray** (no window). **Left-click the tray icon** to open the popup in the bottom-right corner of the monitor the cursor is on; left-click again to hide it. The popup also hides itself when it loses focus.
-- The popup is a frameless, always-on-top panel with a draggable header, two setting cards, and a fixed footer: **Start with Windows** (toggle), **Reset defaults**, language switch.
+- Run `honorpad.exe`. It opens the popup in the bottom-right corner of the monitor the cursor is on and stays in the **system tray**. Left-click the tray icon to toggle it; it also hides itself when it loses focus. `--tray` starts silently in the tray (used by autostart).
+- The popup is a frameless, always-on-top panel with a draggable header, two setting cards, and a fixed footer: **Start with Windows** (toggle), **Reapply**, **Reset defaults**, language switch.
 - Tray right-click menu: **Open HonorPad**, **Reapply all settings**, **Start with Windows**, **Quit**.
 - CLI flags: `--lang en` / `--lang zh` force the UI language (otherwise it follows Windows and remembers your in-app choice).
 - Settings are stored in `%APPDATA%\HonorPad\settings.json`.

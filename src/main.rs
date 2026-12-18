@@ -27,7 +27,10 @@ fn main() -> eframe::Result {
     let lang = i18n::resolve(settings::Settings::load().language.as_deref());
     let title = i18n::tr(lang, "HonorPad — 触控板设置", "HonorPad — Touchpad settings");
 
-    // 无边框、透明圆角、置顶、不占任务栏；初始隐藏，由托盘点击弹出。
+    // 双击启动默认弹出弹窗；`--tray`（开机自启）静默停在托盘。
+    let start_in_tray = std::env::args().any(|a| a == "--tray");
+
+    // 无边框、透明圆角、置顶、不占任务栏。
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(title)
@@ -37,7 +40,7 @@ fn main() -> eframe::Result {
             .with_transparent(true)
             .with_resizable(false)
             .with_taskbar(false)
-            .with_visible(false)
+            .with_visible(!start_in_tray)
             .with_window_level(egui::WindowLevel::AlwaysOnTop),
         ..Default::default()
     };
@@ -49,6 +52,9 @@ fn main() -> eframe::Result {
             if let Ok(handle) = cc.window_handle() {
                 if let RawWindowHandle::Win32(win32) = handle.as_raw() {
                     window::init(win32.hwnd.get());
+                    if !start_in_tray {
+                        window::show_popup();
+                    }
                 }
             }
             setup_fonts(&cc.egui_ctx);

@@ -125,7 +125,7 @@ impl HonorPadApp {
             toast: None,
             autostart: crate::settings::autostart_is_enabled(),
             was_focused: false,
-            hide_on_startup: 2,
+            hide_on_startup: if std::env::args().any(|a| a == "--tray") { 2 } else { 0 },
             icon_tex: Some(icon_tex),
         }
     }
@@ -418,7 +418,10 @@ impl eframe::App for HonorPadApp {
                             .corner_radius(CornerRadius::same(14))
                             .inner_margin(Margin::symmetric(14, 7))
                             .show(ui, |ui| {
-                                ui.label(RichText::new(text).size(12.0).color(TEXT));
+                                ui.add(
+                                    egui::Label::new(RichText::new(text).size(12.0).color(TEXT))
+                                        .wrap_mode(egui::TextWrapMode::Extend),
+                                );
                             });
                     });
                 ctx.request_repaint_after(Duration::from_millis(100));
@@ -837,6 +840,10 @@ fn footer(ui: &mut egui::Ui, app: &mut HonorPadApp, lang: Lang) {
             app.set_autostart(next);
         }
 
+        ui.add_space(4.0);
+        if ui.add(btn(tr(lang, "重新下发", "Reapply"), false)).clicked() {
+            app.reapply();
+        }
         ui.add_space(4.0);
         if ui.add(btn(tr(lang, "恢复默认", "Reset defaults"), false)).clicked() {
             app.settings.reset_to_defaults();

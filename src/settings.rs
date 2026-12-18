@@ -134,7 +134,7 @@ pub mod autostart {
         };
         let Some(key) = open_run() else { return false };
         let name = wide(VALUE_NAME);
-        let value = wide(&format!("\"{}\"", exe.display()));
+        let value = wide(&format!("\"{}\" --tray", exe.display()));
         let bytes = (value.len() - 1) * 2;
         let status = unsafe {
             RegSetValueExW(key, name.as_ptr(), 0, REG_SZ, value.as_ptr() as *const u8, bytes as u32)
