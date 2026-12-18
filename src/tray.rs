@@ -1,9 +1,8 @@
-//! 系统托盘：左键打开主窗口，右键菜单提供「打开 / 重新下发 / 开机自启 / 退出」。
+//! 系统托盘：左键切换弹窗，右键菜单提供「打开 / 重新下发 / 开机自启 / 退出」。
 //!
 //! tray-icon 的 Windows 实现依赖创建线程上的消息循环，所以整个托盘跑在独立线程里。
 
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
-use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -12,9 +11,6 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEv
 
 use crate::i18n::{tr, Lang};
 
-static SHOW_REQUESTED: AtomicBool = AtomicBool::new(false);
-static EXIT_REQUESTED: AtomicBool = AtomicBool::new(false);
-static CTX: OnceLock<eframe::egui::Context> = OnceLock::new();
 /// 0 = 中文，1 = English。托盘线程轮询它来刷新菜单文字（muda 的菜单项是 Rc，非 Send）。
 static LANG_CODE: AtomicU8 = AtomicU8::new(0);
 
@@ -44,8 +40,7 @@ pub fn set_language(lang: Lang) {
 }
 
 /// 在托盘线程里创建图标并开始泵消息。重复调用无效。
-pub fn spawn(ctx: eframe::egui::Context, lang: Lang) {
-    let _ = CTX.set(ctx);
+pub fn spawn(lang: Lang) {
     LANG_CODE.store(code_of(lang), Ordering::SeqCst);
     thread::spawn(move || {
         let open = MenuItem::with_id(ID_OPEN, tr(lang, "打开 HonorPad", "Open HonorPad"), true, None);
@@ -102,7 +97,7 @@ pub fn spawn(ctx: eframe::egui::Context, lang: Lang) {
             }
             while let Ok(event) = MenuEvent::receiver().try_recv() {
                 match event.id.0.as_str() {
-                    ID_OPEN => request_show(),
+                    ID_OPEN => crate::window::show_popup(),
                     ID_REAPPLY => {
                         thread::spawn(|| {
                             let _ = crate::settings::Settings::load().apply_all();
@@ -118,8 +113,8 @@ pub fn spawn(ctx: eframe::egui::Context, lang: Lang) {
                         autostart.set_checked(crate::settings::autostart_is_enabled());
                     }
                     ID_QUIT => {
-                        EXIT_REQUESTED.store(true, Ordering::SeqCst);
-                        request_show();
+                        // 让 eframe 退出事件循环。
+                        crate::window::quit();
                     }
                     _ => {}
                 }
@@ -131,27 +126,10 @@ pub fn spawn(ctx: eframe::egui::Context, lang: Lang) {
                     ..
                 } = event
                 {
-                    request_show();
+                    crate::window::toggle_popup();
                 }
             }
-            thread::sleep(Duration::from_millis(40));
+            thread::sleep(Duration::from_millis(30));
         }
     });
-}
-
-fn request_show() {
-    SHOW_REQUESTED.store(true, Ordering::SeqCst);
-    if let Some(ctx) = CTX.get() {
-        ctx.request_repaint();
-    }
-}
-
-/// 主窗口取走「打开」请求。
-pub fn take_show_requested() -> bool {
-    SHOW_REQUESTED.swap(false, Ordering::SeqCst)
-}
-
-/// 是否请求了退出（关闭窗口时不再最小化到托盘）。
-pub fn exit_requested() -> bool {
-    EXIT_REQUESTED.load(Ordering::SeqCst)
 }

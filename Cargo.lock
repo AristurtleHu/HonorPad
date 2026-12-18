@@ -1141,6 +1141,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "png 0.18.1",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "tray-icon",
