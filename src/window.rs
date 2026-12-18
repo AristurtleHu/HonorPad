@@ -20,7 +20,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 /// 弹窗逻辑尺寸（DIP）；实际像素按显示器 DPI 缩放。
 pub const POPUP_W: f32 = 480.0;
-pub const POPUP_H: f32 = 548.0;
+pub const POPUP_H: f32 = 596.0;
 /// 距工作区右边缘 / 下边缘的留白。
 const MARGIN: f32 = 12.0;
 /// 失焦收起后多久内的托盘点击视为「刚才那次点击」，不再重新弹出。

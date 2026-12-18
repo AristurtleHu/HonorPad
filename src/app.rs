@@ -785,21 +785,60 @@ fn footer(ui: &mut egui::Ui, app: &mut HonorPadApp, lang: Lang) {
                 .min_size(Vec2::new(0.0, 28.0))
         };
 
-        if ui.add(btn(tr(lang, "重新下发", "Reapply"), false)).clicked() {
-            app.reapply();
-        }
-        ui.add_space(4.0);
-        let auto_text = if app.autostart {
-            tr(lang, "✓ 开机自启", "✓ Start with Windows")
+        // 开机自启放第一个，右侧带一个自绘小开关表示状态（✓ 在 Segoe UI 里缺字形）。
+        let auto_label = tr(lang, "开机自启", "Start with Windows");
+        let font = FontId::proportional(12.0);
+        let text_galley = ui
+            .painter()
+            .layout_no_wrap(auto_label.to_string(), font, TEXT_MUTED);
+        let switch_w = 26.0;
+        let gap = 8.0;
+        let pad_x = 10.0;
+        let auto_size = Vec2::new(
+            pad_x * 2.0 + text_galley.size().x + gap + switch_w,
+            28.0,
+        );
+        let (auto_rect, auto_resp) = ui.allocate_exact_size(auto_size, Sense::click());
+        let auto_hovered = auto_resp.hovered();
+        let painter = ui.painter();
+        painter.rect_filled(auto_rect, CornerRadius::same(8), Color32::from_rgb(36, 39, 52));
+        painter.rect_stroke(
+            auto_rect,
+            CornerRadius::same(8),
+            Stroke::new(1.0, if auto_hovered { ACCENT_DIM } else { BORDER }),
+            egui::StrokeKind::Inside,
+        );
+        painter.galley(
+            egui::pos2(auto_rect.left() + pad_x, auto_rect.center().y - text_galley.size().y / 2.0),
+            text_galley,
+            TEXT_MUTED,
+        );
+        let switch_rect = Rect::from_min_size(
+            egui::pos2(
+                auto_rect.right() - pad_x - switch_w,
+                auto_rect.center().y - 7.0,
+            ),
+            Vec2::new(switch_w, 14.0),
+        );
+        let track = if app.autostart { ACCENT } else { Color32::from_rgb(52, 56, 72) };
+        painter.rect_filled(switch_rect, CornerRadius::same(7), track);
+        let knob_x = if app.autostart {
+            switch_rect.right() - 7.0
         } else {
-            tr(lang, "开机自启", "Start with Windows")
+            switch_rect.left() + 7.0
         };
-        if ui.add(btn(auto_text, app.autostart)).clicked() {
+        painter.circle_filled(
+            egui::pos2(knob_x, switch_rect.center().y),
+            5.0,
+            if app.autostart { Color32::WHITE } else { Color32::from_rgb(150, 156, 176) },
+        );
+        if auto_resp.clicked() {
             let next = !app.autostart;
             app.set_autostart(next);
         }
+
         ui.add_space(4.0);
-        if ui.add(btn(tr(lang, "恢复默认", "Defaults"), false)).clicked() {
+        if ui.add(btn(tr(lang, "恢复默认", "Reset defaults"), false)).clicked() {
             app.settings.reset_to_defaults();
             app.settings.save();
             app.reapply();
