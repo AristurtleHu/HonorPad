@@ -283,11 +283,18 @@ impl eframe::App for HonorPadApp {
             ctx.request_repaint();
         }
         // 失焦（点了别处）自动收起。
+        // 只跟踪「可见期间」的焦点：隐藏时 egui 的 focused 可能是残留的 true，
+        // 否则刚弹出的第一帧（焦点事件还没到）就会被误判成失焦而立刻收起。
+        let visible = crate::window::is_visible();
         let focused = ctx.input(|i| i.focused);
-        if self.was_focused && !focused && crate::window::is_visible() {
-            crate::window::hide_popup();
+        if visible {
+            if self.was_focused && !focused {
+                crate::window::hide_popup();
+            }
+            self.was_focused = focused;
+        } else {
+            self.was_focused = false;
         }
-        self.was_focused = focused;
 
         // 弹窗可见时高频刷新（手势/失焦），隐藏时低频省电。
         ctx.request_repaint_after(Duration::from_millis(if crate::window::is_visible() { 100 } else { 400 }));

@@ -82,6 +82,21 @@ pub fn spawn(lang: Lang) {
         let mut shown_code = code_of(lang);
 
         loop {
+            // 托盘窗口消息（点击 / 右键菜单）必须在本线程泵消息循环才能收到。
+            unsafe {
+                let mut msg: windows_sys::Win32::UI::WindowsAndMessaging::MSG = std::mem::zeroed();
+                while windows_sys::Win32::UI::WindowsAndMessaging::PeekMessageW(
+                    &mut msg,
+                    std::ptr::null_mut(),
+                    0,
+                    0,
+                    windows_sys::Win32::UI::WindowsAndMessaging::PM_REMOVE,
+                ) != 0
+                {
+                    windows_sys::Win32::UI::WindowsAndMessaging::TranslateMessage(&msg);
+                    windows_sys::Win32::UI::WindowsAndMessaging::DispatchMessageW(&msg);
+                }
+            }
             let wanted = LANG_CODE.load(Ordering::SeqCst);
             if wanted != shown_code {
                 shown_code = wanted;
@@ -129,7 +144,7 @@ pub fn spawn(lang: Lang) {
                     crate::window::toggle_popup();
                 }
             }
-            thread::sleep(Duration::from_millis(30));
+            thread::sleep(Duration::from_millis(16));
         }
     });
 }
