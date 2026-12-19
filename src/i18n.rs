@@ -1,4 +1,4 @@
-//! 界面语言：中文 / English。默认跟随 Windows 显示语言，可在界面底部切换并持久化。
+//! UI language: Chinese / English. Defaults to the Windows display language; switchable in the footer and persisted.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
@@ -7,7 +7,7 @@ pub enum Lang {
 }
 
 impl Lang {
-    /// 按 Windows 的 UI 语言自动选择：中文系统用中文，其余用英文。
+    /// Picks the language from the Windows UI language: Chinese systems use Chinese, others use English.
     pub fn detect() -> Self {
         let lang_id = unsafe { windows_sys::Win32::Globalization::GetUserDefaultUILanguage() };
         if lang_id & 0x3FF == 0x04 {
@@ -34,7 +34,7 @@ impl Lang {
     }
 }
 
-/// 从命令行参数 `--lang zh|en` 或设置里解析语言；都没有则跟随系统。
+/// Resolves the language from CLI args `--lang zh|en` or saved settings; otherwise follows the system.
 pub fn resolve(saved: Option<&str>) -> Lang {
     for arg in std::env::args().skip(1) {
         if let Some(value) = arg.strip_prefix("--lang=") {
@@ -57,7 +57,7 @@ pub fn resolve(saved: Option<&str>) -> Lang {
     Lang::detect()
 }
 
-/// 按语言取字符串。
+/// Returns the string for the given language.
 pub fn tr(lang: Lang, zh: &'static str, en: &'static str) -> &'static str {
     match lang {
         Lang::Zh => zh,

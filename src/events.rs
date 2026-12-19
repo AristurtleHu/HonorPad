@@ -1,8 +1,8 @@
-//! 系统事件监听：一个隐藏的消息窗口，监听休眠唤醒（WM_POWERBROADCAST）与
-//! 设备到达（WM_DEVICECHANGE），通知后台线程重新下发固件设置。
+//! System event listener: a hidden message window watching for resume from sleep (WM_POWERBROADCAST)
+//! and device arrival (WM_DEVICECHANGE), notifying the background thread to reapply firmware settings.
 //!
-//! 触控板固件在睡眠/重连后会忘掉所有设置（见 Art14Helper / Honor-PC-Helper 的实测），
-//! 所以唤醒和重连后必须重新写一遍。
+//! The touchpad firmware forgets all settings after sleep/reconnect (observed by Art14Helper / Honor-PC-Helper),
+//! so settings must be written again after wake and reconnect.
 
 use std::sync::mpsc::Sender;
 use std::sync::OnceLock;
@@ -43,7 +43,7 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
     }
 }
 
-/// 在独立线程里启动消息窗口，把系统事件发到 `sink`。
+/// Starts the message window on a dedicated thread and sends system events to `sink`.
 pub fn spawn_listener(sink: Sender<SystemEvent>) {
     if SINK.set(sink).is_err() {
         return;

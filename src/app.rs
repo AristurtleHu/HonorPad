@@ -1,6 +1,6 @@
-//! 主界面：无边框圆角弹窗（G-Helper 风格）。
+//! Main UI: borderless rounded popup (G-Helper style).
 //!
-//! 布局：自定义标题栏（可拖动）→ 触控板示意图 → 两列设置卡片 → 固定底栏（操作按钮不随滚动消失）。
+//! Layout: custom draggable title bar → touchpad diagram → two setting cards → fixed footer (actions never scroll away).
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
@@ -37,7 +37,7 @@ enum Cmd {
     Reapply,
 }
 
-/// 后台线程与界面共享的状态。
+/// State shared between the background thread and the UI.
 struct Shared {
     lang: AtomicU8,
     present: AtomicBool,
@@ -67,7 +67,7 @@ pub struct HonorPadApp {
     toast: Option<(String, bool, Instant)>,
     autostart: bool,
     was_focused: bool,
-    /// 启动后先隐藏到托盘（eframe 首帧渲染完会强制把窗口显示出来，下一帧再收回去）。
+    /// Hidden to tray after launch (eframe forces the window visible after the first frame; hide it again on the next frame).
     hide_on_startup: u8,
     icon_tex: Option<egui::TextureHandle>,
 }
@@ -212,12 +212,12 @@ fn background_loop(
     ctx: egui::Context,
 ) {
     let mut reader = hid::GestureReader::start(gesture_tx.clone());
-    // 启动时把保存的值（含推荐默认值）下发一遍。
+    // Apply the saved values (including recommended defaults) once at startup.
     let _ = settings.apply_all();
     let mut last_presence_check = Instant::now();
 
     loop {
-        // 手势动作在后台线程执行，窗口隐藏时也照常工作。
+        // Gesture actions run on the background thread, so they keep working while the window is hidden.
         while let Ok(gesture) = gestures.try_recv() {
             let lang = lang_from_code(shared.lang.load(Ordering::SeqCst));
             if let Some(text) = crate::actions::perform(gesture, lang) {
@@ -237,7 +237,7 @@ fn background_loop(
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         }
-        // 系统事件：唤醒 / 设备重连后重新下发设置。
+        // System events: reapply settings after wake / device reconnect.
         while let Ok(event) = events_rx.try_recv() {
             match event {
                 SystemEvent::Resume => {
@@ -251,7 +251,7 @@ fn background_loop(
             }
             ctx.request_repaint();
         }
-        // 设备掉线后重启读取线程；在线状态低频刷新。
+        // Restart the reader thread after the device disconnects; refresh presence at a low rate.
         if last_presence_check.elapsed() >= Duration::from_millis(800) {
             last_presence_check = Instant::now();
             let present = hid::touchpad_present();
@@ -275,7 +275,7 @@ impl eframe::App for HonorPadApp {
     }
 
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // 启动后停在托盘：eframe 首帧渲染完会强制显示窗口（post_rendering），等到下一帧再收回去。
+        // Start hidden in the tray: eframe forces the window visible after the first frame (post_rendering); hide it again on the next frame.
         if self.hide_on_startup > 0 {
             self.hide_on_startup -= 1;
             if self.hide_on_startup == 0 {
@@ -283,14 +283,14 @@ impl eframe::App for HonorPadApp {
             }
             ctx.request_repaint();
         }
-        // 失焦（点了别处）自动收起。
-        // 只跟踪「可见期间」的焦点：隐藏时 egui 的 focused 可能是残留的 true，
-        // 否则刚弹出的第一帧（焦点事件还没到）就会被误判成失焦而立刻收起。
+        // Auto-hide on focus loss (clicking elsewhere).
+        // Only track focus while visible: egui's focused may be a stale true while hidden,
+        // otherwise the first frame after showing (before the focus event arrives) would be mistaken for focus loss and hide it immediately.
         let visible = crate::window::is_visible();
         let focused = ctx.input(|i| i.focused);
         if visible {
             if !self.was_focused && focused {
-                // 每次弹出都从注册表重新读取，托盘右键改过自启后界面保持同步。
+                // Re-read the registry every time the popup opens so the UI stays in sync with autostart changed from the tray menu.
                 self.autostart = crate::settings::autostart_is_enabled();
             }
             if self.was_focused && !focused {
@@ -301,7 +301,7 @@ impl eframe::App for HonorPadApp {
             self.was_focused = false;
         }
 
-        // 弹窗可见时定期刷新（失焦/手势提示）；隐藏时不再轮询，靠 show_popup 主动请求重绘。
+        // Poll while the popup is visible (focus loss / gesture hint); when hidden, rely on show_popup requesting a repaint.
         if crate::window::is_visible() {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
@@ -312,7 +312,7 @@ impl eframe::App for HonorPadApp {
         egui::CentralPanel::default()
             .frame(Frame::NONE.fill(Color32::TRANSPARENT))
             .show(ctx, |ui| {
-                // 留出外边距给阴影；圆角背景 + 内容裁剪。
+                // Leave an outer margin for the shadow; rounded background + clipped content.
                 let outer = ui.max_rect().shrink(8.0);
                 let shadow = egui::Shadow {
                     offset: [0, 6],
@@ -336,22 +336,22 @@ impl eframe::App for HonorPadApp {
                 );
                 content.set_clip_rect(outer);
 
-                // 标题栏（可拖动）
+                // Title bar (draggable)
                 title_bar(&mut content, self, lang, present);
 
-                // 固定底栏
+                // Fixed footer
                 egui::TopBottomPanel::bottom("footer")
                     .exact_height(50.0)
                     .show_separator_line(false)
                     .frame(Frame::NONE.inner_margin(Margin::symmetric(14, 8)))
                     .show_inside(&mut content, |ui| footer(ui, self, lang));
 
-                // 中间内容
+                // Center content
                 egui::CentralPanel::default()
                     .frame(Frame::NONE.inner_margin(Margin::symmetric(14, 2)))
                     .show_inside(&mut content, |ui| {
                         let mut pending: Option<(Setting, u8)> = None;
-                        // 触控板示意图
+                        // Touchpad diagram
                         Frame::NONE
                             .fill(BG_CARD)
                             .corner_radius(CornerRadius::same(12))
@@ -361,7 +361,7 @@ impl eframe::App for HonorPadApp {
 
                         ui.add_space(12.0);
 
-                        // 两列设置卡片
+                        // Two setting cards
                         ui.columns(2, |cols| {
                             let mut set = |setting: Setting, value: u8| {
                                 pending = Some((setting, value));
@@ -406,7 +406,7 @@ impl eframe::App for HonorPadApp {
                     });
             });
 
-        // Toast 浮层
+        // Toast overlay
         if let Some((text, ok, at)) = &self.toast {
             if at.elapsed() < Duration::from_millis(TOAST_MS) {
                 egui::Area::new(egui::Id::new("toast"))
@@ -437,7 +437,7 @@ impl eframe::App for HonorPadApp {
     }
 }
 
-/// 自定义标题栏：图标 + 标题 + 连接状态 + 收起按钮；空白处可拖动窗口。
+/// Custom title bar: icon + title + connection status + close button; drag an empty area to move the window.
 fn title_bar(ui: &mut egui::Ui, app: &HonorPadApp, lang: Lang, present: bool) {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 46.0), Sense::click_and_drag());
     if resp.drag_started() {
@@ -445,7 +445,7 @@ fn title_bar(ui: &mut egui::Ui, app: &HonorPadApp, lang: Lang, present: bool) {
     }
 
     let painter = ui.painter().with_clip_rect(rect);
-    // 应用图标
+    // App icon
     if let Some(tex) = &app.icon_tex {
         let icon_rect = Rect::from_min_size(rect.left_top() + Vec2::new(16.0, 12.0), Vec2::splat(22.0));
         painter.image(
@@ -463,7 +463,7 @@ fn title_bar(ui: &mut egui::Ui, app: &HonorPadApp, lang: Lang, present: bool) {
         TEXT,
     );
 
-    // 连接状态
+    // Connection status
     let (label, color) = if present {
         (tr(lang, "已连接", "Connected"), GREEN)
     } else {
@@ -478,7 +478,7 @@ fn title_bar(ui: &mut egui::Ui, app: &HonorPadApp, lang: Lang, present: bool) {
         color,
     );
 
-    // 收起按钮
+    // Collapse button
     let btn_rect = Rect::from_min_size(egui::pos2(rect.right() - 40.0, rect.top() + 9.0), Vec2::splat(28.0));
     let btn = egui::Button::new(RichText::new("×").size(18.0).color(TEXT_MUTED))
         .frame(false)
@@ -489,7 +489,7 @@ fn title_bar(ui: &mut egui::Ui, app: &HonorPadApp, lang: Lang, present: bool) {
     }
 }
 
-/// 一张设置卡片：小标题 + 若干设置行。
+/// One settings card: heading + setting rows.
 fn setting_card(
     ui: &mut egui::Ui,
     title: &str,
@@ -519,13 +519,13 @@ fn setting_card(
         });
 }
 
-/// 一行设置：左侧名称（悬停显示说明，过长截断），右侧开关或分段选择器。
+/// One setting row: name on the left (tooltip hint, truncated if too long), toggle or segmented selector on the right.
 fn setting_row(ui: &mut egui::Ui, settings: &Settings, setting: Setting, present: bool, lang: Lang) -> Option<u8> {
     let current = settings.get(setting);
     let mut picked = None;
     let title = i18n::setting_title(lang, setting);
     let is_bool = is_boolean(setting, lang);
-    // 右侧控件宽度：开关 38，分段选择器按实际文字宽度计算（与 segmented() 一致）。
+    // Right-side control width: 38 for a toggle; segmented selectors use the measured text width (same as segmented()).
     let control_w = if is_bool {
         38.0
     } else {
@@ -547,7 +547,7 @@ fn setting_row(ui: &mut egui::Ui, settings: &Settings, setting: Setting, present
         Vec2::new(ui.available_width(), 34.0),
         Layout::left_to_right(Align::Center),
         |ui| {
-            // 左侧文字区：限制宽度，超出用省略号截断，不与右侧控件重叠。
+            // Left text area: width-limited, ellipsized when too long so it never overlaps the right-side control.
             let text_w = (ui.available_width() - control_w - 8.0).max(40.0);
             ui.allocate_ui_with_layout(
                 Vec2::new(text_w, 34.0),
@@ -575,13 +575,13 @@ fn setting_row(ui: &mut egui::Ui, settings: &Settings, setting: Setting, present
     picked
 }
 
-/// 只有「开/关」两项的才是布尔开关；灵敏度（低/高）、震动（弱/中/强）用分段选择器。
+/// Only two-option Off/On switches are booleans; sensitivity (Low/High) and haptics (Low/Medium/High) use segmented selectors.
 fn is_boolean(setting: Setting, lang: Lang) -> bool {
     let labels = i18n::setting_labels(lang, setting);
     labels.len() == 2 && (labels[0] == "关" || labels[0] == "Off")
 }
 
-/// 开关：胶囊轨道 + 滑动圆点。返回是否被点击切换。
+/// Toggle: pill track + sliding knob. Returns whether it was clicked to switch.
 fn toggle(ui: &mut egui::Ui, on: &mut bool, enabled: bool) -> bool {
     let (rect, mut resp) = ui.allocate_exact_size(
         Vec2::new(38.0, 22.0),
@@ -610,7 +610,7 @@ fn toggle(ui: &mut egui::Ui, on: &mut bool, enabled: bool) -> bool {
     false
 }
 
-/// 分段选择器（2~3 个选项）。返回新选中的值。
+/// Segmented selector (2–3 options). Returns the newly selected value.
 fn segmented(
     ui: &mut egui::Ui,
     salt: &'static str,
@@ -674,7 +674,7 @@ fn segmented(
     picked
 }
 
-/// 触控板示意图：开启的边缘/角落会点亮。
+/// Touchpad diagram: enabled edges/corners light up.
 fn touchpad_visual(ui: &mut egui::Ui, settings: &Settings, lang: Lang) {
     let width = ui.available_width();
     let height = 112.0;
@@ -696,7 +696,7 @@ fn touchpad_visual(ui: &mut egui::Ui, settings: &Settings, lang: Lang) {
     let shot_on = on_edge(Setting::KnuckleScreenshot);
     let record_on = on_edge(Setting::KnuckleScreenRecord);
 
-    // 左右边缘条
+    // Left/right edge bands
     let band_w = 22.0;
     let left_band = Rect::from_min_max(
         egui::pos2(rect.left() + 8.0, rect.top() + 10.0),
@@ -733,7 +733,7 @@ fn touchpad_visual(ui: &mut egui::Ui, settings: &Settings, lang: Lang) {
         if volume_on { Color32::from_rgb(160, 235, 200) } else { TEXT_DIM },
     );
 
-    // 顶角标签
+    // Top-corner labels
     let corner_font = FontId::proportional(10.0);
     let corner_color = if corners_on { Color32::from_rgb(190, 205, 255) } else { TEXT_DIM };
     painter.text(
@@ -751,7 +751,7 @@ fn touchpad_visual(ui: &mut egui::Ui, settings: &Settings, lang: Lang) {
         corner_color,
     );
 
-    // 中央说明
+    // Center caption
     painter.text(
         egui::pos2(rect.center().x, rect.center().y - 8.0),
         Align2::CENTER_CENTER,
@@ -780,7 +780,7 @@ fn touchpad_visual(ui: &mut egui::Ui, settings: &Settings, lang: Lang) {
     );
 }
 
-/// 固定底栏：操作按钮 + 最近手势 + 语言切换。
+/// Fixed footer: action buttons + last gesture + language switch.
 fn footer(ui: &mut egui::Ui, app: &mut HonorPadApp, lang: Lang) {
     ui.horizontal_centered(|ui| {
         let btn = |text: &str, accent: bool| {
@@ -793,7 +793,7 @@ fn footer(ui: &mut egui::Ui, app: &mut HonorPadApp, lang: Lang) {
                 .min_size(Vec2::new(0.0, 28.0))
         };
 
-        // 开机自启放第一个，右侧带一个自绘小开关表示状态（✓ 在 Segoe UI 里缺字形）。
+        // Autostart goes first, with a hand-drawn mini switch on the right showing its state (✓ is missing from Segoe UI).
         let auto_label = tr(lang, "开机自启", "Start with Windows");
         let font = FontId::proportional(12.0);
         let text_galley = ui

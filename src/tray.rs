@@ -1,6 +1,6 @@
-//! 系统托盘：左键切换弹窗，右键菜单提供「打开 / 重新下发 / 开机自启 / 退出」。
+//! System tray: left-click toggles the popup; the right-click menu has Open / Reapply all / Start with Windows / Quit.
 //!
-//! tray-icon 的 Windows 实现依赖创建线程上的消息循环，所以整个托盘跑在独立线程里。
+//! tray-icon's Windows implementation needs a message loop on the thread that created it, so the whole tray runs on a dedicated thread.
 
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;
@@ -11,9 +11,9 @@ use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEv
 
 use crate::i18n::{tr, Lang};
 
-/// 0 = 中文，1 = English。托盘线程轮询它来刷新菜单文字（muda 的菜单项是 Rc，非 Send）。
+/// 0 = Chinese, 1 = English. The tray thread polls it to refresh menu text (muda menu items are Rc, not Send).
 static LANG_CODE: AtomicU8 = AtomicU8::new(0);
-/// 主界面改了开机自启后置位，托盘线程据此刷新菜单项的勾选状态。
+/// Set when the main UI changes autostart; the tray thread refreshes the menu check state accordingly.
 static AUTOSTART_REFRESH: AtomicBool = AtomicBool::new(false);
 
 const ID_OPEN: &str = "open";
@@ -36,17 +36,17 @@ fn lang_of(code: u8) -> Lang {
     }
 }
 
-/// 主窗口切换语言时更新标记，托盘线程下一轮循环会刷新菜单文字。
+/// Updates the marker when the main window switches language; the tray thread refreshes menu text on its next iteration.
 pub fn set_language(lang: Lang) {
     LANG_CODE.store(code_of(lang), Ordering::SeqCst);
 }
 
-/// 主窗口切换开机自启后调用，让托盘菜单的勾选状态跟上注册表。
+/// Called after the main window switches autostart so the tray menu check state follows the registry.
 pub fn sync_autostart() {
     AUTOSTART_REFRESH.store(true, Ordering::SeqCst);
 }
 
-/// 在托盘线程里创建图标并开始泵消息。重复调用无效。
+/// Creates the tray icon on the tray thread and starts pumping messages. Repeated calls are no-ops.
 pub fn spawn(lang: Lang) {
     LANG_CODE.store(code_of(lang), Ordering::SeqCst);
     thread::spawn(move || {
@@ -81,15 +81,15 @@ pub fn spawn(lang: Lang) {
         if let Some(icon) = icon {
             builder = builder.with_icon(icon);
         }
-        // 还要持有 tray 对象，否则图标会被移除。
+        // Must keep the tray object alive, otherwise the icon is removed.
         let Ok(tray) = builder.build() else {
-            // 没有托盘也能照常运行主窗口。
+            // The main window still works without a tray.
             return;
         };
         let mut shown_code = code_of(lang);
 
         loop {
-            // 托盘窗口消息（点击 / 右键菜单）必须在本线程泵消息循环才能收到。
+            // Tray window messages (clicks / context menu) are only received when pumped on this thread.
             unsafe {
                 let mut msg: windows_sys::Win32::UI::WindowsAndMessaging::MSG = std::mem::zeroed();
                 while windows_sys::Win32::UI::WindowsAndMessaging::PeekMessageW(
@@ -138,7 +138,7 @@ pub fn spawn(lang: Lang) {
                         autostart.set_checked(crate::settings::autostart_is_enabled());
                     }
                     ID_QUIT => {
-                        // 让 eframe 退出事件循环。
+                        // Make eframe exit its event loop.
                         crate::window::quit();
                     }
                     _ => {}

@@ -1,4 +1,4 @@
-//! Win32 HID 访问层：枚举触控板 vendor 集合、下发 9 字节 output report、后台读取手势 input report。
+//! Win32 HID access layer: enumerate the touchpad vendor collection, send 9-byte output reports, read gesture input reports in the background.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -42,7 +42,7 @@ pub struct HidInterface {
 }
 
 impl HidInterface {
-    /// 设置写入目标：已知型号 + vendor 集合（0xFF00:0001）+ output report 至少 3 字节。
+    /// Setting-write target: known model + vendor collection (0xFF00:0001) + output report at least 3 bytes.
     pub fn is_control(&self) -> bool {
         protocol::is_known_model(self.vendor_id, self.product_id)
             && self.usage_page == protocol::VENDOR_USAGE_PAGE
@@ -50,13 +50,13 @@ impl HidInterface {
             && self.output_report_len >= 3
     }
 
-    /// 手势上报来源：已知型号 + 任意 vendor 定义页（>= 0xFF00）。
+    /// Gesture report source: known model + any vendor-defined page (>= 0xFF00).
     pub fn is_event_source(&self) -> bool {
         protocol::is_known_model(self.vendor_id, self.product_id) && self.usage_page >= 0xFF00
     }
 }
 
-/// 列出当前所有 HID 接口（无需管理员权限）。
+/// Lists all present HID interfaces (no administrator rights needed).
 pub fn list_present() -> Vec<HidInterface> {
     let mut hid_guid: GUID = GUID::default();
     unsafe { HidD_GetHidGuid(&mut hid_guid) };
@@ -156,7 +156,7 @@ fn query_interface(path: &str) -> Option<HidInterface> {
     result
 }
 
-/// 找到设置写入用的 vendor 集合。
+/// Finds the vendor collection used for writing settings.
 pub fn find_control() -> Option<HidInterface> {
     list_present().into_iter().find(HidInterface::is_control)
 }
@@ -182,7 +182,7 @@ fn open(path: &str, access: u32, overlapped: bool) -> Result<HANDLE, String> {
     }
 }
 
-/// 写一条 output report。缓冲区长度取设备要求的 OutputReportByteLength（通常为 9）。
+/// Writes one output report. Buffer length uses the device's OutputReportByteLength (usually 9).
 pub fn write_report(path: &str, report: &[u8], output_report_len: u16) -> Result<(), String> {
     let len = (output_report_len as usize).max(report.len()).max(3);
     let mut buf = vec![0u8; len];
@@ -200,7 +200,7 @@ pub fn write_report(path: &str, report: &[u8], output_report_len: u16) -> Result
     Ok(())
 }
 
-/// 找到 vendor 集合并写一条 report（自动重试一次：设备重连后旧路径会失效）。
+/// Finds the vendor collection and writes one report (retries once: the old path goes stale after reconnect).
 pub fn send_report(report: &[u8]) -> Result<(), String> {
     let mut last_err = String::from("未找到 HONOR 触控板（VID 35CC:0104 / 27C6:0F9A）");
     for _ in 0..2 {
@@ -216,7 +216,7 @@ pub fn send_report(report: &[u8]) -> Result<(), String> {
     Err(last_err)
 }
 
-/// 给某个设置发 report（三指拖动会发两条）。
+/// Sends the report(s) for one setting (three-finger drag sends two).
 pub fn apply_setting(setting: protocol::Setting, value: u8) -> Result<(), String> {
     for report in protocol::reports_for(setting, value) {
         send_report(&report)?;
@@ -224,19 +224,19 @@ pub fn apply_setting(setting: protocol::Setting, value: u8) -> Result<(), String
     Ok(())
 }
 
-/// 设备是否在线（仅做一次枚举判断）。
+/// Whether the device is present (one enumeration only).
 pub fn touchpad_present() -> bool {
     find_control().is_some()
 }
 
-/// 后台手势读取器。Drop 时停止线程。
+/// Background gesture reader. Stops the thread on Drop.
 pub struct GestureReader {
     stop: Arc<AtomicBool>,
     thread: Option<thread::JoinHandle<()>>,
 }
 
 impl GestureReader {
-    /// 启动读取线程。每条解析出的手势通过 `sink` 发送。
+    /// Starts the reader thread. Each parsed gesture is sent through `sink`.
     pub fn start(sink: Sender<Gesture>) -> Self {
         let stop = Arc::new(AtomicBool::new(false));
         let stop_flag = stop.clone();
@@ -271,8 +271,8 @@ fn reader_loop(stop: &AtomicBool, sink: &Sender<Gesture>) {
             continue;
         }
 
-        // 只读第一个能打开的 vendor 集合：手势 report 只会在一个集合上出现，
-        // 同时开多个句柄会互相抢 report。
+        // Read only the first vendor collection that opens: gesture reports appear on only one collection,
+        // and opening several handles at once would make them steal reports from each other.
         let mut consumed = false;
         for source in &sources {
             if stop.load(Ordering::SeqCst) {
@@ -289,7 +289,7 @@ fn reader_loop(stop: &AtomicBool, sink: &Sender<Gesture>) {
     }
 }
 
-/// 阻塞读一个设备，直到停止或设备断开。返回 true 表示曾成功打开（正常停止）。
+/// Block-reads one device until stopped or disconnected. Returns true if it opened successfully (normal stop).
 fn read_device(source: &HidInterface, stop: &AtomicBool, sink: &Sender<Gesture>) -> bool {
     let Ok(handle) = open(&source.path, READ_ACCESS, true) else {
         return false;
@@ -323,7 +323,7 @@ fn read_device(source: &HidInterface, stop: &AtomicBool, sink: &Sender<Gesture>)
                 opened = false;
                 break;
             }
-            // 等待读取完成，同时轮询停止标志。
+            // Wait for the read to complete while polling the stop flag.
             let mut done = false;
             while !done {
                 let wait = unsafe { WaitForSingleObject(event, 100) };

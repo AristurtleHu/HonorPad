@@ -1,4 +1,4 @@
-//! HonorPad — HONOR MagicBook Art 14 触控板设置（托盘弹窗，替代 PC 管家）。
+//! HonorPad — HONOR MagicBook Art 14 touchpad settings (tray popup, no PC Manager required).
 
 #![windows_subsystem = "windows"]
 
@@ -16,13 +16,13 @@ mod window;
 use eframe::egui;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-/// 转成以 NUL 结尾的 UTF-16 字符串，供 Win32 宽字符 API 使用。
+/// Converts to a NUL-terminated UTF-16 string for Win32 wide-char APIs.
 pub fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
 fn main() -> eframe::Result {
-    // 单实例：已有实例在运行时让它把弹窗弹出来，然后退出。
+    // Single instance: if an instance is already running, ask it to show the popup, then exit.
     if window::is_second_instance() {
         window::signal_show();
         return Ok(());
@@ -32,10 +32,10 @@ fn main() -> eframe::Result {
     let lang = i18n::resolve(settings::Settings::load().language.as_deref());
     let title = i18n::tr(lang, "HonorPad — 触控板设置", "HonorPad — Touchpad settings");
 
-    // 双击启动默认弹出弹窗；`--tray`（开机自启）静默停在托盘。
+    // Launching normally pops the popup; `--tray` (autostart) stays silently in the tray.
     let start_in_tray = std::env::args().any(|a| a == "--tray");
 
-    // 无边框、透明圆角、置顶、不占任务栏。
+    // Borderless, transparent rounded corners, always on top, no taskbar button.
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title(title)
@@ -73,7 +73,7 @@ fn main() -> eframe::Result {
 fn setup_fonts(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
 
-    // 西文用 Segoe UI，中文用微软雅黑；按顺序回退。
+    // Segoe UI for Latin text, Microsoft YaHei for Chinese; fall back in order.
     for (name, path) in [
         ("segoe", "C:\\Windows\\Fonts\\segoeui.ttf"),
         ("yahei", "C:\\Windows\\Fonts\\msyh.ttc"),

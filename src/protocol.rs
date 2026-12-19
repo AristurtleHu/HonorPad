@@ -1,30 +1,30 @@
-//! HONOR MagicBook Art 14 触控板固件协议（Goodix 全域压感触控板）。
+//! HONOR MagicBook Art 14 touchpad firmware protocol (Goodix force touchpad).
 //!
-//! 实测设备：HID `VID_35CC&PID_0104`（部分批次 `27C6:0F9A`），vendor 集合
-//! Usage Page `0xFF00` / Usage `0x0001`。
+//! Tested device: HID `VID_35CC&PID_0104` (some batches `27C6:0F9A`), vendor collection
+//! Usage Page `0xFF00` / Usage `0x0001`.
 //!
-//! 设置通过 9 字节 output report 下发：
+//! Settings are sent as a 9-byte output report:
 //!
 //! ```text
 //! 0E CC VV 00 00 00 00 00 00
 //! ```
 //!
-//! 手势事件由同一集合以同样格式的 input report 上报（`0E TT PP ...`）。
-//! 协议来自 HonorControl / Art14Helper / honor-magicbook-art-touchpad-gestures 的逆向结果。
+//! Gesture events are reported by the same collection as input reports in the same format (`0E TT PP ...`).
+//! Protocol cross-validated from HonorControl / Art14Helper / honor-magicbook-art-touchpad-gestures reverse engineering.
 
 pub const REPORT_ID: u8 = 0x0E;
 pub const REPORT_LEN: usize = 9;
 pub const VENDOR_USAGE_PAGE: u16 = 0xFF00;
 pub const VENDOR_USAGE: u16 = 0x0001;
 
-/// 使用该协议的触控板型号（Goodix 压感触控板）。release 仅作参考，不参与匹配。
+/// Touchpad models using this protocol (Goodix force touchpad). Release is informational only and not used for matching.
 pub const KNOWN_MODELS: [(u16, u16); 2] = [(0x35CC, 0x0104), (0x27C6, 0x0F9A)];
 
 pub fn is_known_model(vid: u16, pid: u16) -> bool {
     KNOWN_MODELS.contains(&(vid, pid))
 }
 
-/// 固件开关。值是 output report 的第二个字节（command）。
+/// Firmware switches. The value is the second byte of the output report (command).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum Setting {
@@ -62,12 +62,12 @@ impl Setting {
         self as u8
     }
 
-    /// 三指拖动需要额外补发一条 companion report（0x11），否则固件不认。
+    /// Three-finger drag needs an extra companion report (0x11), otherwise the firmware ignores it.
     pub fn companion_command(self) -> Option<u8> {
         (self == Setting::ThreeFingerDrag).then_some(0x11)
     }
 
-    /// 取值上限：震动强度 0..=2，其余 0..=1。
+    /// Value upper bound: haptics 0..=2, everything else 0..=1.
     pub fn max(self) -> u8 {
         match self {
             Setting::Vibration => 2,
@@ -75,7 +75,7 @@ impl Setting {
         }
     }
 
-    /// 未在 PC 管家里改过时的推荐默认值。
+    /// Recommended defaults when not changed in PC Manager.
     pub fn default_value(self) -> u8 {
         match self {
             Setting::Sensitivity => 0,
@@ -94,7 +94,7 @@ impl Setting {
     }
 }
 
-/// 构造一条 9 字节 output report：`0E CC VV 00..`。
+/// Builds a 9-byte output report: `0E CC VV 00..`.
 pub fn build_report(command: u8, value: u8) -> [u8; REPORT_LEN] {
     let mut report = [0u8; REPORT_LEN];
     report[0] = REPORT_ID;
@@ -103,7 +103,7 @@ pub fn build_report(command: u8, value: u8) -> [u8; REPORT_LEN] {
     report
 }
 
-/// 某个设置对应的全部 report（三指拖动为两条：0x05 后跟 0x11）。
+/// All reports for one setting (three-finger drag is two: 0x05 followed by 0x11).
 pub fn reports_for(setting: Setting, value: u8) -> Vec<[u8; REPORT_LEN]> {
     let value = value.min(setting.max());
     let mut reports = vec![build_report(setting.command(), value)];
@@ -113,36 +113,36 @@ pub fn reports_for(setting: Setting, value: u8) -> Vec<[u8; REPORT_LEN]> {
     reports
 }
 
-/// 固件 input report 里的手势事件（byte1 = 类型，byte2 = 参数）。
+/// Gesture events in firmware input reports (byte1 = type, byte2 = parameter).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Gesture {
-    /// 0x03：左边沿滑动，参数 1 向上 / 2 向下。
+    /// 0x03: left-edge swipe, parameter 1 up / 2 down.
     Brightness(bool),
-    /// 0x04：右边沿滑动，参数 1 向上 / 2 向下。
+    /// 0x04: right-edge swipe, parameter 1 up / 2 down.
     Volume(bool),
-    /// 0x05：切换窗口。
+    /// 0x05: switch window.
     SwitchWindow,
-    /// 0x06：指关节轻敲截图。
+    /// 0x06: knuckle double-knock screenshot.
     Screenshot,
-    /// 0x07：指关节轻敲录屏。
+    /// 0x07: knuckle double-knock screen recording.
     ScreenRecord,
-    /// 0x08：最小化窗口。
+    /// 0x08: minimize window.
     MinimizeWindow,
-    /// 0x09：关闭窗口。
+    /// 0x09: close window.
     CloseWindow,
-    /// 0x0A：控制中心。
+    /// 0x0A: Control Center.
     ControlCenter,
-    /// 0x0B：单指重压。
+    /// 0x0B: single-finger heavy press.
     HeavyPress,
-    /// 0x0C：三指拖动。
+    /// 0x0C: three-finger drag.
     ThreeFingerDrag,
-    /// 0x0F：双指重压。
+    /// 0x0F: two-finger heavy press.
     DoublePress,
-    /// 0x10：三指轻触。
+    /// 0x10: three-finger light touch.
     ThreeFingerLightTouch,
 }
 
-/// 解析一条 input report。非手势（其他 report id、能力查询响应 0xF0、未知事件、无效方向）返回 None。
+/// Parses one input report. Returns None for non-gestures (other report ids, capability response 0xF0, unknown events, invalid direction).
 pub fn parse_gesture(report: &[u8]) -> Option<Gesture> {
     if report.len() < 3 || report[0] != REPORT_ID {
         return None;
@@ -173,9 +173,9 @@ pub fn parse_gesture(report: &[u8]) -> Option<Gesture> {
     }
 }
 
-/// 0x03 / 0x04 连续滑动时的事件去重间隔（毫秒）。
+/// Event dedup interval for continuous 0x03 / 0x04 swipes (milliseconds).
 pub const SWIPE_REPEAT_MS: u64 = 150;
-/// 指关节轻敲一次可能连发多条 report，此窗口内只截一张。
+/// One knuckle knock may emit several reports; take only one screenshot within this window.
 pub const KNUCKLE_DEBOUNCE_MS: u64 = 800;
 
 #[cfg(test)]
@@ -235,11 +235,11 @@ mod tests {
 
     #[test]
     fn ignores_non_gesture_reports() {
-        assert_eq!(parse_gesture(&[0x0D, 0x03, 0x01]), None); // 其他 report id
-        assert_eq!(parse_gesture(&[0x0E, 0x03, 0x03]), None); // 无效方向
-        assert_eq!(parse_gesture(&[0x0E, 0x02, 0x01]), None); // 设置回显
-        assert_eq!(parse_gesture(&[0x0E, 0xF0, 0x00]), None); // 能力查询响应
-        assert_eq!(parse_gesture(&[0x0E, 0x03]), None); // 太短
+        assert_eq!(parse_gesture(&[0x0D, 0x03, 0x01]), None); // other report id
+        assert_eq!(parse_gesture(&[0x0E, 0x03, 0x03]), None); // invalid direction
+        assert_eq!(parse_gesture(&[0x0E, 0x02, 0x01]), None); // setting echo
+        assert_eq!(parse_gesture(&[0x0E, 0xF0, 0x00]), None); // capability query response
+        assert_eq!(parse_gesture(&[0x0E, 0x03]), None); // too short
         assert_eq!(parse_gesture(&[]), None);
     }
 

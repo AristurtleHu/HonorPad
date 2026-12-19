@@ -1,7 +1,7 @@
-//! 弹窗窗口：无边框、置顶、贴右下角（任务栏上方），类似 G-Helper 的托盘弹窗。
+//! Popup window: borderless, always on top, bottom-right corner (above the taskbar), like G-Helper's tray popup.
 //!
-//! 窗口由 eframe 创建（初始隐藏），显示/隐藏直接用 Win32 `ShowWindow` / `SetWindowPos` 控制，
-//! 这样每次弹出都能按当前鼠标所在显示器的工作区重新定位。
+//! eframe creates the window (initially hidden); show/hide is controlled directly with Win32 `ShowWindow` / `SetWindowPos`,
+//! so every popup can be repositioned to the work area of the monitor under the cursor.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -18,12 +18,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetCursorPos, SetForegroundWindow, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SW_HIDE, SW_SHOWNORMAL,
 };
 
-/// 弹窗逻辑尺寸（DIP）；实际像素按显示器 DPI 缩放。
+/// Logical popup size (DIP); actual pixels scale with the monitor DPI.
 pub const POPUP_W: f32 = 480.0;
 pub const POPUP_H: f32 = 548.0;
-/// 距工作区右边缘 / 下边缘的留白。
+/// Margin from the right / bottom edge of the work area.
 const MARGIN: f32 = 12.0;
-/// 失焦收起后多久内的托盘点击视为「刚才那次点击」，不再重新弹出。
+/// How soon after auto-hiding on focus loss a tray click counts as the same click and does not reopen the popup.
 const TOGGLE_GRACE_MS: u64 = 300;
 
 const SHOW_EVENT_NAME: &str = "Local\\HonorPad.Show";
@@ -34,8 +34,8 @@ static CONTEXT: OnceLock<eframe::egui::Context> = OnceLock::new();
 static VISIBLE: AtomicBool = AtomicBool::new(false);
 static LAST_HIDDEN: Mutex<Option<Instant>> = Mutex::new(None);
 
-/// 记录 eframe 创建的窗口句柄与 egui 上下文（在 App 初始化时调用一次）。
-/// 弹窗从托盘/第二实例唤起时用上下文主动请求重绘，隐藏时就不用轮询了。
+/// Records the eframe window handle and egui context (called once during App initialization).
+/// Used to request a repaint when the popup is shown from the tray / second instance, so no polling is needed while hidden.
 pub fn init(hwnd: isize, ctx: eframe::egui::Context) {
     let _ = HWND.set(hwnd);
     let _ = CONTEXT.set(ctx);
@@ -46,14 +46,14 @@ fn handle() -> Option<HWND> {
 }
 
 pub fn is_visible() -> bool {
-    // 以 Win32 的实际可见状态为准（窗口可能在外部被显示/隐藏）。
+    // Trust Win32's actual visibility state (the window may be shown/hidden externally).
     match handle() {
         Some(hwnd) => unsafe { windows_sys::Win32::UI::WindowsAndMessaging::IsWindowVisible(hwnd) != 0 },
         None => VISIBLE.load(Ordering::SeqCst),
     }
 }
 
-/// 把弹窗摆到鼠标所在显示器的右下角并置前。
+/// Places the popup at the bottom-right of the monitor under the cursor and brings it to front.
 pub fn show_popup() {
     let Some(hwnd) = handle() else { return };
     let dpi = unsafe { GetDpiForWindow(hwnd) };
@@ -75,7 +75,7 @@ pub fn show_popup() {
     }
 }
 
-/// 收起到托盘。
+/// Hides the popup to the tray.
 pub fn hide_popup() {
     let Some(hwnd) = handle() else { return };
     unsafe {
@@ -87,13 +87,13 @@ pub fn hide_popup() {
     }
 }
 
-/// 托盘左键：可见则收起，不可见则弹出。
+/// Tray left-click: hide if visible, show if hidden.
 pub fn toggle_popup() {
     if is_visible() {
         hide_popup();
         return;
     }
-    // 点击托盘时弹窗会先因失焦而收起，避免紧接着的 click-up 又把它弹回来。
+    // Clicking the tray makes the popup lose focus and hide first; avoid the following click-up reopening it right away.
     let just_hidden = LAST_HIDDEN
         .lock()
         .ok()
@@ -105,7 +105,7 @@ pub fn toggle_popup() {
     show_popup();
 }
 
-/// 鼠标所在显示器的工作区（已排除任务栏），物理像素。
+/// Work area (excluding the taskbar) of the monitor under the cursor, in physical pixels.
 fn work_area() -> RECT {
     unsafe {
         let mut pt = POINT { x: 0, y: 0 };
@@ -120,7 +120,7 @@ fn work_area() -> RECT {
     }
 }
 
-/// 单实例：已有实例在运行时返回 true。
+/// Single instance: returns true if another instance is already running.
 pub fn is_second_instance() -> bool {
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_ALREADY_EXISTS};
     use windows_sys::Win32::System::Threading::CreateMutexW;
@@ -133,7 +133,7 @@ pub fn is_second_instance() -> bool {
     unsafe { GetLastError() == ERROR_ALREADY_EXISTS }
 }
 
-/// 通知已运行的实例把弹窗弹出来。
+/// Asks the running instance to show the popup.
 pub fn signal_show() {
     let name = crate::wide(SHOW_EVENT_NAME);
     let ev = unsafe { OpenEventW(EVENT_MODIFY_STATE, 0, name.as_ptr()) };
@@ -145,7 +145,7 @@ pub fn signal_show() {
     }
 }
 
-/// 后台线程等待「显示弹窗」事件（第二次启动程序时触发）。
+/// Background thread waiting for the "show popup" event (triggered by launching a second instance).
 pub fn start_show_listener() {
     thread::spawn(|| {
         let name = crate::wide(SHOW_EVENT_NAME);
@@ -162,10 +162,10 @@ pub fn start_show_listener() {
     });
 }
 
-/// 真正退出程序（托盘菜单「退出」）。
+/// Actually exits the app (tray menu "Quit").
 ///
-/// 不靠 `WM_CLOSE`：eframe 把 `CloseRequested` 放在下一次重绘时处理，而隐藏窗口收不到重绘，
-/// 关闭请求会一直卡住。设置每次修改都已落盘，直接退出即可。
+/// Not using `WM_CLOSE`: eframe handles `CloseRequested` on the next repaint, and a hidden window never repaints,
+/// so the close request would hang forever. Settings are saved on every change, so exit directly.
 pub fn quit() {
     std::process::exit(0);
 }

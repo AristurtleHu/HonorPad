@@ -1,4 +1,4 @@
-// 生成 exe 图标资源（复用 src/icon.rs 的画法，保证托盘/窗口/exe 三处图标一致）。
+// Generates the exe icon resource (reuses the drawing in src/icon.rs so tray/window/exe icons match).
 use std::path::PathBuf;
 
 #[path = "src/icon.rs"]
@@ -9,7 +9,7 @@ fn main() {
     let ico_path = out_dir.join("honorpad.ico");
     std::fs::write(&ico_path, icon::ico_bytes()).expect("write icon");
 
-    // 只在 Windows 上编译资源；非 Windows 直接跳过。
+    // Only compile the resource on Windows; skip on non-Windows.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }

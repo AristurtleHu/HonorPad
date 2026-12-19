@@ -1,7 +1,7 @@
-//! 手势 → 系统动作：亮度、音量、截图、最小化/关闭窗口、控制中心。
+//! Gestures → system actions: brightness, volume, screenshot, minimize/close window, Control Center.
 //!
-//! 固件只负责「上报手势」（除了音量在部分机型上也会由固件直接处理），
-//! 真正的系统动作由这里完成——PC 管家在 Windows 上做的也是同样的事。
+//! The firmware only reports gestures (except volume, which some models handle in firmware);
+//! the actual system actions are performed here — the same thing PC Manager does on Windows.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -60,12 +60,12 @@ fn combo(modifiers: &[u8], key: u8) {
 }
 
 thread_local! {
-    /// 上一次执行的手势及时间（用于滑动/轻敲去抖）。
+    /// Last performed gesture and time (used for swipe/knock debouncing).
     static LAST_GESTURE: std::cell::RefCell<Option<(Gesture, std::time::Instant)>> =
         const { std::cell::RefCell::new(None) };
 }
 
-/// 同一种手势在去抖窗口内只执行一次：滑动类 150ms，轻敲类 800ms。
+/// Performs the same gesture only once inside the debounce window: 150 ms for swipes, 800 ms for knocks.
 fn debounced(gesture: Gesture) -> bool {
     let window = match gesture {
         Gesture::Brightness(_) | Gesture::Volume(_) => crate::protocol::SWIPE_REPEAT_MS,
@@ -88,7 +88,7 @@ fn debounced(gesture: Gesture) -> bool {
     })
 }
 
-/// 执行一个手势对应的系统动作。返回按语言本地化的动作说明（用于界面提示），None 表示无需动作。
+/// Executes the system action for a gesture. Returns a localized action description (for the UI hint); None means no action.
 pub fn perform(gesture: Gesture, lang: crate::i18n::Lang) -> Option<&'static str> {
     use crate::i18n::tr;
     if debounced(gesture) {
@@ -149,7 +149,7 @@ pub fn perform(gesture: Gesture, lang: crate::i18n::Lang) -> Option<&'static str
     }
 }
 
-// ───────────────────────────── 亮度 ─────────────────────────────
+// ───────────────────────────── Brightness ─────────────────────────────
 
 thread_local! {
     static WMI: RefCell<Option<wmi::WMIConnection>> = const { RefCell::new(None) };
@@ -167,11 +167,11 @@ fn with_wmi<T>(f: impl FnOnce(&wmi::WMIConnection) -> Result<T, String>) -> Resu
     })
 }
 
-/// HONOR ACPI-WMI 需要管理员权限；失败一次后本次会话直接走回退路径，不再每次滑都白试。
+/// HONOR ACPI-WMI requires administrator rights; after one failure fall back for the rest of the session instead of retrying on every swipe.
 static HONOR_WMI_UNAVAILABLE: AtomicBool = AtomicBool::new(false);
 
-/// 优先走 HONOR ACPI-WMI 的 `06 35 <方向>`（固件自己调亮度，系统会弹 OSD）；
-/// 失败则退回 `WmiSetBrightness` 直接改百分比。
+/// Prefer HONOR ACPI-WMI's `06 35 <direction>` (the firmware adjusts brightness and Windows shows the OSD);
+/// on failure fall back to `WmiSetBrightness` to change the percentage directly.
 fn step_brightness(up: bool) {
     if !HONOR_WMI_UNAVAILABLE.load(Ordering::Relaxed) {
         if honor_brightness_step(up).is_ok() {
@@ -281,12 +281,12 @@ fn wmi_brightness_by(delta: i32) -> Result<(), String> {
     })
 }
 
-// ───────────────────────────── 截图 ─────────────────────────────
+// ───────────────────────────── Screenshot ─────────────────────────────
 
 struct Shot {
     width: i32,
     height: i32,
-    /// 自上而下、BGRA。
+    /// Top-down, BGRA.
     bgra: Vec<u8>,
 }
 
@@ -314,7 +314,7 @@ fn capture_virtual_screen() -> Result<Shot, String> {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
                 biWidth: width,
-                biHeight: -height, // 自上而下
+                biHeight: -height, // top-down
                 biPlanes: 1,
                 biBitCount: 32,
                 biCompression: BI_RGB,
@@ -356,7 +356,7 @@ fn bgra_to_rgba(shot: &Shot) -> Vec<u8> {
     rgba
 }
 
-/// 自下而上的 32 位 CF_DIB（BITMAPINFOHEADER + 像素）。
+/// Bottom-up 32-bit CF_DIB (BITMAPINFOHEADER + pixels).
 fn dib_bytes(shot: &Shot) -> Vec<u8> {
     let header_len = std::mem::size_of::<BITMAPINFOHEADER>();
     let stride = shot.width as usize * 4;
@@ -364,7 +364,7 @@ fn dib_bytes(shot: &Shot) -> Vec<u8> {
     let header = BITMAPINFOHEADER {
         biSize: header_len as u32,
         biWidth: shot.width,
-        biHeight: shot.height, // 正值 = 自下而上
+        biHeight: shot.height, // positive = bottom-up
         biPlanes: 1,
         biBitCount: 32,
         biCompression: BI_RGB,
@@ -409,7 +409,7 @@ fn timestamp_name() -> String {
     )
 }
 
-/// 全屏截图：存 PNG 到「图片\屏幕截图」，同时放进剪贴板。返回保存路径。
+/// Full-screen screenshot: saves a PNG to Pictures\Screenshots and copies it to the clipboard. Returns the saved path.
 pub fn take_screenshot() -> Result<PathBuf, String> {
     let shot = capture_virtual_screen()?;
     let rgba = bgra_to_rgba(&shot);
@@ -437,7 +437,7 @@ pub fn take_screenshot() -> Result<PathBuf, String> {
 }
 
 fn copy_to_clipboard(shot: &Shot, rgba: &[u8]) -> bool {
-    // 重新编码一份 PNG 给「PNG」格式，让浏览器/聊天软件可以直接粘贴。
+    // Re-encode a PNG copy under the "PNG" clipboard format so browsers/chat apps can paste it directly.
     let mut png_bytes = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut png_bytes, shot.width as u32, shot.height as u32);
@@ -450,7 +450,7 @@ fn copy_to_clipboard(shot: &Shot, rgba: &[u8]) -> bool {
     let dib = dib_bytes(shot);
 
     unsafe {
-        // 剪贴板可能被其他程序短暂占用，重试几次。
+        // The clipboard may be briefly held by another app; retry a few times.
         let mut opened = false;
         for _ in 0..3 {
             if OpenClipboard(std::ptr::null_mut()) != 0 {

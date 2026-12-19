@@ -1,7 +1,7 @@
-//! 应用持久化设置：保存在 `%APPDATA%\HonorPad\settings.json`。
+//! Persisted app settings: stored in `%APPDATA%\HonorPad\settings.json`.
 //!
-//! 固件不提供读回（没有 readback 命令），所以「当前值」只能由本应用保存；
-//! 每次启动、设备重连、休眠唤醒后都会把保存的值重新下发一遍。
+//! The firmware offers no readback (no readback command), so "current values" can only be saved by this app;
+//! every startup, device reconnect and resume from sleep reapplies the saved values.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -16,7 +16,7 @@ pub struct Settings {
     /// key = Setting::key()，value = 0..=max。
     #[serde(default)]
     pub values: BTreeMap<String, u8>,
-    /// 界面语言："zh" / "en"；None = 跟随 Windows 显示语言。
+    /// UI language: "zh" / "en"; None = follow the Windows display language.
     #[serde(default)]
     pub language: Option<String>,
 }
@@ -47,7 +47,7 @@ impl Settings {
         Some(PathBuf::from(appdata).join("HonorPad").join("settings.json"))
     }
 
-    /// 未设置过的取推荐默认值。
+    /// Returns the recommended default when never set.
     pub fn get(&self, setting: Setting) -> u8 {
         self.values
             .get(setting.key())
@@ -68,7 +68,7 @@ impl Settings {
         }
     }
 
-    /// 把 12 项设置（未保存过的用推荐默认值）按固定顺序重新写入固件。返回成功写入的设置数。
+    /// Writes all 12 settings (recommended defaults for unset ones) to the firmware in fixed order. Returns the number successfully written.
     pub fn apply_all(&self) -> Result<usize, String> {
         let mut applied = 0;
         let mut last_err = None;
@@ -105,7 +105,7 @@ impl Setting {
     }
 }
 
-/// 开机自启：写 HKCU\Software\Microsoft\Windows\CurrentVersion\Run。
+/// Start with Windows: writes HKCU\Software\Microsoft\Windows\CurrentVersion\Run.
 pub mod autostart {
     use windows_sys::Win32::Foundation::ERROR_SUCCESS;
     use windows_sys::Win32::System::Registry::{
@@ -146,7 +146,7 @@ pub mod autostart {
         status == ERROR_SUCCESS || status == windows_sys::Win32::Foundation::ERROR_FILE_NOT_FOUND
     }
 
-    /// 当前是否已写入自启项。
+    /// Whether the autostart entry is currently present.
     pub fn is_enabled() -> bool {
         use windows_sys::Win32::System::Registry::{RegQueryValueExW, KEY_READ, REG_VALUE_TYPE};
         let sub = crate::wide(RUN_KEY);
