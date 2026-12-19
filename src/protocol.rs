@@ -89,7 +89,7 @@ impl Setting {
             Setting::EdgeControlCenter => 1,
             Setting::EdgeCloseOrMinimize => 0,
             Setting::KnuckleScreenshot => 1,
-            Setting::KnuckleScreenRecord => 0,
+            Setting::KnuckleScreenRecord => 1,
         }
     }
 }
