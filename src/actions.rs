@@ -115,10 +115,10 @@ pub fn perform(gesture: Gesture, lang: crate::i18n::Lang) -> Option<&'static str
             combo(&[VK_MENU as u8], VK_TAB);
             Some(tr(lang, "切换窗口", "Switch window"))
         }
-        Gesture::Screenshot => {
-            let _ = take_screenshot();
-            Some(tr(lang, "截图", "Screenshot"))
-        }
+        Gesture::Screenshot => match take_screenshot() {
+            Ok(_) => Some(tr(lang, "截图", "Screenshot")),
+            Err(_) => Some(tr(lang, "截图失败", "Screenshot failed")),
+        },
         Gesture::ScreenRecord => {
             combo(&[VK_LWIN as u8, VK_MENU as u8], VK_R);
             Some(tr(lang, "录屏", "Screen recording"))
