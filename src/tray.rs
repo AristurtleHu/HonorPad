@@ -2,7 +2,7 @@
 //!
 //! tray-icon 的 Windows 实现依赖创建线程上的消息循环，所以整个托盘跑在独立线程里。
 
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -13,6 +13,8 @@ use crate::i18n::{tr, Lang};
 
 /// 0 = 中文，1 = English。托盘线程轮询它来刷新菜单文字（muda 的菜单项是 Rc，非 Send）。
 static LANG_CODE: AtomicU8 = AtomicU8::new(0);
+/// 主界面改了开机自启后置位，托盘线程据此刷新菜单项的勾选状态。
+static AUTOSTART_REFRESH: AtomicBool = AtomicBool::new(false);
 
 const ID_OPEN: &str = "open";
 const ID_REAPPLY: &str = "reapply";
@@ -37,6 +39,11 @@ fn lang_of(code: u8) -> Lang {
 /// 主窗口切换语言时更新标记，托盘线程下一轮循环会刷新菜单文字。
 pub fn set_language(lang: Lang) {
     LANG_CODE.store(code_of(lang), Ordering::SeqCst);
+}
+
+/// 主窗口切换开机自启后调用，让托盘菜单的勾选状态跟上注册表。
+pub fn sync_autostart() {
+    AUTOSTART_REFRESH.store(true, Ordering::SeqCst);
 }
 
 /// 在托盘线程里创建图标并开始泵消息。重复调用无效。
@@ -109,6 +116,9 @@ pub fn spawn(lang: Lang) {
                     Lang::Zh => "HonorPad — 触控板设置",
                     Lang::En => "HonorPad — Touchpad settings",
                 }));
+            }
+            if AUTOSTART_REFRESH.swap(false, Ordering::SeqCst) {
+                autostart.set_checked(crate::settings::autostart_is_enabled());
             }
             while let Ok(event) = MenuEvent::receiver().try_recv() {
                 match event.id.0.as_str() {

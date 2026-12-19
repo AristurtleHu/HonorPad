@@ -161,6 +161,7 @@ impl HonorPadApp {
         };
         if ok {
             self.autostart = on;
+            crate::tray::sync_autostart();
             self.toast = Some((
                 tr(
                     self.lang,
